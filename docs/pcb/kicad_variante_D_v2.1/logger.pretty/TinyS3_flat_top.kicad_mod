@@ -1,0 +1,237 @@
+(footprint "TinyS3_flat_top"
+	(version 20241229)
+	(generator "pcbnew")
+	(layer "F.Cu")
+	(at 0 0)
+	(property "Reference" "U1"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.08)
+			)
+		)
+)
+	(property "Value" "TinyS3[D]"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+)
+	(fp_line
+		(start 25 10.5)
+		(end 43.18 10.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+)
+	(fp_line
+		(start 25 48.6)
+		(end 25 10.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+)
+	(fp_line
+		(start 43.18 10.5)
+		(end 43.18 48.6)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+)
+	(fp_line
+		(start 43.18 48.6)
+		(end 25 48.6)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+)
+	(fp_line
+		(start 25.2 10.7)
+		(end 42.98 10.7)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+)
+	(fp_line
+		(start 25.2 47)
+		(end 25.2 10.7)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+)
+	(fp_line
+		(start 42.98 10.7)
+		(end 42.98 47)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+)
+	(fp_line
+		(start 42.98 47)
+		(end 25.2 47)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+)
+	(pad "1" smd circle
+		(at 26.47 43.44)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "2" smd circle
+		(at 26.47 40.9)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "3" smd circle
+		(at 26.47 38.36)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "4" smd circle
+		(at 26.47 35.82)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "5" smd circle
+		(at 26.47 33.28)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "6" smd circle
+		(at 26.47 30.74)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "7" smd circle
+		(at 26.47 28.2)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "8" smd circle
+		(at 26.47 25.66)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "9" smd circle
+		(at 26.47 23.12)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "10" smd circle
+		(at 26.47 20.58)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "11" smd circle
+		(at 26.47 18.04)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "12" smd circle
+		(at 41.71 15.5)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "13" smd circle
+		(at 41.71 18.04)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "14" smd circle
+		(at 41.71 20.58)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "15" smd circle
+		(at 41.71 23.12)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "16" smd circle
+		(at 41.71 25.66)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "17" smd circle
+		(at 41.71 28.2)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "18" smd circle
+		(at 41.71 30.74)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "19" smd circle
+		(at 41.71 33.28)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "20" smd circle
+		(at 41.71 35.82)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "21" smd circle
+		(at 41.71 38.36)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "22" smd circle
+		(at 41.71 40.9)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(pad "23" smd circle
+		(at 41.71 43.44)
+		(size 1.7 1.7)
+		(layers "F.Cu" "F.Mask")
+)
+	(embedded_fonts no)
+)

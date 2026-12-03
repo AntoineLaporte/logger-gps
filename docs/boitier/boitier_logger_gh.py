@@ -1,0 +1,849 @@
+# -*- coding: utf-8 -*-
+"""
+Boitier logger GPS / vario - carte support D v2.1 (44 x 47 mm)
+Script parametrique pour Rhino / Grasshopper (RhinoCommon).  Version 2.
+
+Fonctionne :
+  - dans un composant Grasshopper "Python 3 Script" (Rhino 8) ou "GhPython" (Rhino 7, IronPython) ;
+  - ou lance directement dans Rhino (ScriptEditor / RunPythonScript) : les corps sont alors ajoutes
+    au document sur des calques LOGGER::PETG_base, LOGGER::TPU_base, etc.
+
+GRASSHOPPER
+  Entrees (toutes facultatives) : ajoute au composant une entree portant EXACTEMENT le nom d'un
+  parametre de PARAMS ci-dessous (ex. "wall_thickness", "lip_interference") et branche-y un slider.
+  Une entree non branchee garde la valeur par defaut.
+  Sorties a creer sur le composant :
+      PETG_base, TPU_base, PETG_lid, TPU_lid, CLEAR, TPU_parts, REF, log
+
+REPERE
+  Origine = coin haut-gauche de la carte support vu de dessus (comme sur la fiche) ;
+  x vers la droite, y de la fiche vers l'USB-C. Dans Rhino : X = x, Y = -y (meme vue de dessus que
+  la fiche), Z = 0 sur la face DESSUS de la carte support. Cotes en mm.
+
+IMPRESSION
+  - Coque basse : fond sur le plateau.  Couvercle : face exterieure sur le plateau (le disque TPU du
+    bouton est imprime en premier).
+  - Bouchon USB : piece plate, face exterieure de la collerette sur le plateau (le bouchon et la
+    goupille d'ancrage pointent vers le haut). Il est dessine en position montee : couche-le.
+  - Anneaux d'event : a plat.
+"""
+
+# ----------------------------------------------------------------------------------------------
+# PARAMETRES (valeurs par defaut)
+# ----------------------------------------------------------------------------------------------
+PARAMS = dict(
+    # --- carte support et empilement ---
+    board_width=44.0, board_length=47.0, board_thickness=0.8,
+    height_below_board=6.55,      # shield + fiche JST sous la carte
+    gap_below_board=0.3,
+    height_above_board=6.0,       # GPS BE-220 au-dessus
+    gap_above_board=0.4,
+    board_to_wall_gap=0.3,
+    # --- parois ---
+    wall_thickness=2.8,           # 2,8 : joint TPU + encoche de levier sans entamer le joint
+    floor_thickness=1.6,
+    lid_thickness=1.6,
+    corner_radius=3.0,            # rayon exterieur des coins verticaux
+    bottom_chamfer=1.0,           # chanfrein 45 deg de l'arete exterieure du fond
+    top_chamfer=0.6,              # chanfrein 45 deg de l'arete exterieure du couvercle (<= 0,6 : au-dela il mord sur l'ancrage de la levre)
+    # --- bout USB : prise USB-C et carte microSD ---
+    usb_center_x=34.1, usb_center_z=2.6,
+    usb_protrusion=0.8,           # depassement de la prise au-dela du bord de carte (A MESURER)
+    usb_opening_width=11.0, usb_opening_height=4.6,   # passe un surmoulage de cable <= 10,6 x 4,4
+    sd_protrusion=3.0,            # depassement de la carte microSD (A MESURER)
+    sd_gap=0.5,
+    # le bout USB du boitier est plat sur toute la hauteur : il est cale sur le plus long des deux
+    # (carte microSD). La prise USB-C est donc en retrait : il faut un cable a surmoulage fin.
+    # --- joint : rainure TPU (coque basse) + levre TPU (couvercle) ---
+    groove_slot_width=0.6, groove_slot_depth=0.7,   # rainure etroite : >= 0,45 mm de PETG de chaque cote (buse 0,4)
+    groove_side_thickness=0.45,   # flancs TPU de la rainure
+    groove_anchor_width=1.8, groove_anchor_height=0.3,   # joint remonte : place pour des crochets plus profonds   # bourrelet TPU pris sous le PETG
+    groove_chamfer=0.3,           # chanfrein d'entree, cote exterieur
+    lip_thickness=0.8, lip_length=0.6,      # 2 passes de buse 0,4 ; face interieure alignee sur la rainure (0,6), serrage sur le flanc exterieur
+    lip_interference=0.2,         # serrage de la levre contre le flanc exterieur
+    lip_neck_width=0.8, lip_neck_height=0.4,
+    lip_anchor_width=1.2, lip_anchor_height=0.6,
+    # --- jupe de centrage et clips ---
+    # Chaque clip est un troncon HORIZONTAL de la jupe, detache du couvercle par une fente et tenu a
+    # ses deux bouts. Il flechit dans le plan des couches (couvercle imprime a plat, a l'envers) :
+    # les filaments travaillent en longueur, pas les liaisons entre couches.
+    skirt_thickness=0.9, skirt_gap=0.15, skirt_height=2.1,   # 0,9 = 2 lignes de 0,45   # bas de jupe a z 4,3 (TinyS3 : 4,2)
+    clip_positions=(('right', 13.0), ('right', 35.0), ('left', 36.0), ('usb', 14.0), ('far', 30.0)),  # cote (left/right/usb/far), position le long du cote
+    clip_beam_length=18.0, clip_slot=0.3,
+    clip_beam_thickness=1.2,      # poutre epaissie vers l'interieur (jupe : 0,9) : ~2,4x plus raide, ~2,7 % de deformation
+    clip_hook_length=5.0, clip_hook_depth=0.9,    # engagement dans la paroi = 0,9 - skirt_gap = 0,75
+    clip_lead_in_angle=35.0,      # face d'entree, degres depuis l'horizontale (plus grand = fermeture plus douce, crochet plus haut)
+    clip_release_angle=20.0,      # face de retenue, degres depuis l'horizontale (plus grand = s'ouvre plus facilement)
+    clip_recess_gap=0.1,
+    # --- encoche de levier (ouverture a l'ongle ou au mediator), cote oppose a l'USB ---
+    pry_notch_x=12.0, pry_notch_width=10.0,
+    pry_notch_lid_depth=0.6, pry_notch_lid_height=0.38,   # limites : bourrelet TPU de la levre (z +0,4, a 0,5 de la face)
+    pry_notch_base_depth=0.2, pry_notch_base_height=0.8,   # garde >= 0,45 mm de PETG devant le joint
+    # --- bouton (SW1) ---
+    button_x=34.8, button_y=7.6,
+    # membrane TPU prisonniere : face visible O15 entouree d'une levre PETG, collerette TPU O17
+    # prise en sandwich entre cette levre (dessus) et le PETG du couvercle (dessous)
+    button_flex_diameter=15.0,    # face TPU visible = zone qui flechit
+    button_tpu_thickness=0.6,     # epaisseur de la membrane
+    button_lip_thickness=0.4,     # levre PETG au-dessus de la collerette TPU
+    button_flange_diameter=17.0,  # collerette TPU (<= 17 : au-dela elle mord sur l'ancrage du joint)
+    button_flange_inner_diameter=13.0,
+    button_flange_thickness=0.4,
+    switch_height=1.5, plunger_gap=0.2,
+    button_bump_diameter=4.0, button_bump_height=0.0,   # relief de reperage : 0 = aucun (il demanderait des supports)
+    # poussoir PETG verrouille dans la membrane : tete O8 prise entre la membrane et une bague TPU
+    plunger_diameter=5.0,
+    plunger_head_diameter=8.0, plunger_head_thickness=0.4,
+    retainer_ring_diameter=10.0, retainer_ring_thickness=0.4,
+    # --- events (dessus et dessous, face a face) ---
+    vent_x=12.0, vent_y=41.0,
+    vent_bore_diameter=6.2, vent_boss_wall=1.15, vent_boss_depth=2.2,
+    vent_hole_diameter=4.0,
+    grid_bar_width=0.45, grid_bar_gap=0.45, grid_layer_height=0.4,   # barres et vides >= 1 ligne de buse 0,4
+    vent_ring_outer_diameter=6.4, vent_ring_inner_diameter=3.5, vent_ring_height=2.0,
+    # --- LED et piezo ---
+    led_x=34.38, led_y=30.08,                 # LED RGB de la TinyS3[D] (reference)
+    led_window_x=34.38, led_window_y=28.0,    # fenetre decalee de 2 mm vers le bouton pour laisser la place au piezo
+    led_window_diameter=10.0,
+    piezo_x=34.5, piezo_y=41.5, piezo_diameter=15.0,
+    piezo_ring_width=1.2, piezo_ring_height=1.0, piezo_hole_diameter=1.8,
+    # --- appuis de la carte ---
+    post_diameter=2.5, post_positions=((2.2, 40.5), (22.6, 40.5)),
+    ledge_width=0.9,
+    # murets d'appui : descendent du couvercle (accoles a la jupe) jusqu'a pin_gap au-dessus de la carte
+    # (x, y du centre, direction de la longueur 'x' ou 'y')
+    pin_positions=((0.35, 0.35, 'x'), (43.6, 0.4, 'x'), (43.6, 24.0, 'y'), (0.35, 25.3, 'y')),
+    pin_length=2.5, pin_width=1.0,   # 1,0 : le muret a droite passe a 0,1 mm de la TinyS3
+    pin_gap=0.1,
+    # --- bouchon USB (piece plate) ---
+    cap_interference=-0.1,        # serrage du bouchon dans l'ouverture (par cote ; negatif = jeu)
+    cap_flange_clearance=0.1,     # jeu supplementaire collerette/languette/laniere dans la poche (bouchon seul)
+    # le bouchon est creux (parois souples) et depasse a l'interieur de la paroi, avec des crans
+    # a 45 deg sur les cotes gauche/droit et dessous (pas dessus : jupe du couvercle)
+    cap_shell=1.2,                # epaisseur des parois du bouchon creux
+    cap_solid_depth=2.0,          # bouchon plein sur 2 mm depuis la face (liaison solide avec la collerette)
+    cap_inner_length=1.4,         # depassement du bouchon au-dela de la face interieure de la paroi
+    cap_barb=0.4,                 # saillie des crans
+    cap_inner_top_z=4.1,          # haut de la partie interieure (jupe du couvercle a z 4,3)
+    cap_flange_margin=0.9,        # debord de la collerette autour de l'ouverture
+    cap_flange_thickness=1.0,     # = profondeur de la poche : le bouchon affleure la face
+    cap_pocket_gap=0.15,          # jeu autour du bouchon dans sa poche
+    cap_tab_width=2.5,
+    cap_tab_overhang=1.5,         # la languette depasse de cette valeur au-dela du coin du boitier
+    tether_width=2.4, tether_length=4.0,   # laniere, dans le plan de la collerette
+    # goupille TPU au bout de la laniere : traverse la paroi et se bloque a l'interieur par une tete
+    # conique (45 deg, imprimable a plat sans support)
+    anchor_hole_diameter=4.0,     # trou traversant
+    anchor_pin_diameter=4.1,      # 0,1 de serrage dans le trou
+    anchor_head_diameter=4.8,     # tete qui passe en force et retient de l'interieur
+    anchor_tip_length=1.0, anchor_tip_diameter=2.8,
+    anchor_bore_diameter=1.6,     # goupille creuse : la tete se comprime pour passer
+    anchor_center_z=1.5,          # tete sous la jupe du couvercle (z 4,3), au-dessus du bord de carte
+    # --- batterie (reference) ---
+    battery_length=32.0, battery_width=20.0, battery_thickness=6.0,
+)
+
+
+# ----------------------------------------------------------------------------------------------
+# MOTEURS GEOMETRIQUES
+# ----------------------------------------------------------------------------------------------
+class RhinoGeometry(object):
+    """RhinoCommon. Repere fiche -> Rhino : X = x, Y = -y."""
+
+    def __init__(self, tolerance=0.001):
+        import Rhino.Geometry as rg
+        self.rg = rg
+        self.tolerance = tolerance
+        self.messages = []
+
+    def _point(self, x, y, z):
+        return self.rg.Point3d(x, -y, z)
+
+    def _outward(self, brep):
+        if brep is not None and brep.SolidOrientation == self.rg.BrepSolidOrientation.Inward:
+            brep.Flip()
+        return brep
+
+    def box(self, x0, y0, z0, x1, y1, z1):
+        rg = self.rg
+        bbox = rg.BoundingBox(self._point(min(x0, x1), max(y0, y1), min(z0, z1)),
+                              self._point(max(x0, x1), min(y0, y1), max(z0, z1)))
+        return self._outward(rg.Box(bbox).ToBrep())
+
+    def cylinder(self, center_x, center_y, z0, z1, diameter):
+        rg = self.rg
+        plane = rg.Plane(self._point(center_x, center_y, min(z0, z1)), rg.Vector3d.ZAxis)
+        return self._outward(rg.Cylinder(rg.Circle(plane, diameter / 2.0), abs(z1 - z0)).ToBrep(True, True))
+
+    def prism(self, profile, axis, a0, a1):
+        """Prisme : profil 2D extrude le long de l'axe. axis='y' : profil (x, z) de y=a0 a y=a1 ;
+        axis='x' : profil (y, z) de x=a0 a x=a1 (repere fiche)."""
+        rg = self.rg
+        pts = []
+        for u, z in list(profile) + [profile[0]]:
+            if axis == 'y':
+                pts.append(self._point(u, a0, z))
+            elif axis == 'x':
+                pts.append(self._point(a0, u, z))
+            else:                                   # 'z' : profil (x, y)
+                pts.append(self._point(u, z, a0))
+        outline = rg.PolylineCurve(pts)
+        if axis == 'y':
+            vec = rg.Vector3d(0, -(a1 - a0), 0)
+        elif axis == 'x':
+            vec = rg.Vector3d(a1 - a0, 0, 0)
+        else:
+            vec = rg.Vector3d(0, 0, a1 - a0)
+        surface = rg.Surface.CreateExtrusion(outline, vec)
+        return self._outward(surface.ToBrep().CapPlanarHoles(self.tolerance))
+
+    def cone(self, center_x, center_y, z0, z1, diameter0, diameter1):
+        """Tronc de cone d'axe z : diametre0 a z0, diametre1 a z1."""
+        from System.Collections.Generic import List
+        rg = self.rg
+        curves = List[rg.Curve]()
+        for z, d in ((z0, diameter0), (z1, diameter1)):
+            curves.Add(rg.Circle(rg.Plane(self._point(center_x, center_y, z), rg.Vector3d.ZAxis), d / 2.0).ToNurbsCurve())
+        lofts = rg.Brep.CreateFromLoft(curves, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
+        return self._outward(lofts[0].CapPlanarHoles(self.tolerance))
+
+    def cone_y(self, center_x, center_z, y0, y1, diameter0, diameter1):
+        """Tronc de cone d'axe y : diametre0 a y0, diametre1 a y1."""
+        from System.Collections.Generic import List
+        rg = self.rg
+        curves = List[rg.Curve]()
+        for y, d in ((y0, diameter0), (y1, diameter1)):
+            curves.Add(rg.Circle(rg.Plane(self._point(center_x, y, center_z), rg.Vector3d(0, -1, 0)), d / 2.0).ToNurbsCurve())
+        lofts = rg.Brep.CreateFromLoft(curves, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
+        return self._outward(lofts[0].CapPlanarHoles(self.tolerance))
+
+    def cylinder_y(self, center_x, center_z, y0, y1, diameter):
+        """Cylindre d'axe y (trou horizontal dans une paroi)."""
+        rg = self.rg
+        start = self._point(center_x, min(y0, y1), center_z)
+        plane = rg.Plane(start, rg.Vector3d(0, -1, 0))
+        return self._outward(rg.Cylinder(rg.Circle(plane, diameter / 2.0), abs(y1 - y0)).ToBrep(True, True))
+
+    def _rounded_rect_curve(self, x0, y0, x1, y1, radius, z):
+        import math
+        rg = self.rg
+        radius = max(0.05, min(radius, (x1 - x0) / 2.0 - 0.01, (y1 - y0) / 2.0 - 0.01))
+        X0, X1, Y0, Y1, r = x0, x1, -y1, -y0, radius
+        s = math.sqrt(0.5)
+        P = rg.Point3d
+        outline = rg.PolyCurve()
+        outline.Append(rg.Line(P(X0 + r, Y0, z), P(X1 - r, Y0, z)))
+        outline.Append(rg.Arc(P(X1 - r, Y0, z), P(X1 - r + r * s, Y0 + r - r * s, z), P(X1, Y0 + r, z)))
+        outline.Append(rg.Line(P(X1, Y0 + r, z), P(X1, Y1 - r, z)))
+        outline.Append(rg.Arc(P(X1, Y1 - r, z), P(X1 - r + r * s, Y1 - r + r * s, z), P(X1 - r, Y1, z)))
+        outline.Append(rg.Line(P(X1 - r, Y1, z), P(X0 + r, Y1, z)))
+        outline.Append(rg.Arc(P(X0 + r, Y1, z), P(X0 + r - r * s, Y1 - r + r * s, z), P(X0, Y1 - r, z)))
+        outline.Append(rg.Line(P(X0, Y1 - r, z), P(X0, Y0 + r, z)))
+        outline.Append(rg.Arc(P(X0, Y0 + r, z), P(X0 + r - r * s, Y0 + r - r * s, z), P(X0 + r, Y0, z)))
+        return outline
+
+    def rounded_box(self, x0, y0, x1, y1, radius, z0, z1):
+        rg = self.rg
+        outline = self._rounded_rect_curve(x0, y0, x1, y1, radius, z0)
+        surface = rg.Surface.CreateExtrusion(outline, rg.Vector3d(0, 0, z1 - z0))
+        return self._outward(surface.ToBrep().CapPlanarHoles(self.tolerance))
+
+    def rounded_loft(self, x0, y0, x1, y1, radius, sections):
+        """Solide reglé entre des rectangles arrondis : sections = [(z, retrait), ...] (chanfreins)."""
+        from System.Collections.Generic import List
+        rg = self.rg
+        curves = List[rg.Curve]()
+        for z, inset in sections:
+            curves.Add(self._rounded_rect_curve(x0 + inset, y0 + inset, x1 - inset, y1 - inset, radius - inset, z))
+        lofts = rg.Brep.CreateFromLoft(curves, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
+        if lofts is None or len(lofts) == 0:
+            self.messages.append('loft echoue : chanfreins ignores')
+            return self.rounded_box(x0, y0, x1, y1, radius, sections[0][0], sections[-1][0])
+        return self._outward(lofts[0].CapPlanarHoles(self.tolerance))
+
+    def _net_list(self, breps):
+        from System.Collections.Generic import List
+        net_list = List[self.rg.Brep]()
+        for brep in flatten(breps):
+            net_list.Add(brep)
+        return net_list
+
+    def union(self, breps, label=''):
+        breps = flatten(breps)
+        if len(breps) <= 1:
+            return breps[0] if breps else None
+        result = self.rg.Brep.CreateBooleanUnion(self._net_list(breps), self.tolerance)
+        if result is not None and len(result) > 0:
+            return result[0] if len(result) == 1 else list(result)
+        # repli : unions deux a deux
+        merged, left_apart = breps[0], []
+        for brep in breps[1:]:
+            pair = self.rg.Brep.CreateBooleanUnion(self._net_list([merged, brep]), self.tolerance)
+            if pair is not None and len(pair) == 1:
+                merged = pair[0]
+            else:
+                left_apart.append(brep)
+        if left_apart:
+            self.messages.append('union partielle (%d corps laisses separes) : %s' % (len(left_apart), label))
+            return [merged] + left_apart
+        return merged
+
+    def difference(self, target, cutters, label=''):
+        cutters = flatten(cutters)
+        if target is None or not cutters:
+            return target
+        result = self.rg.Brep.CreateBooleanDifference(self._net_list([target]), self._net_list(cutters), self.tolerance)
+        if result is None or len(result) == 0:
+            self.messages.append('difference echouee : ' + label)
+            return target
+        return result[0] if len(result) == 1 else list(result)
+
+    def intersection(self, first, second, label=''):
+        result = self.rg.Brep.CreateBooleanIntersection(self._net_list([first]), self._net_list([second]), self.tolerance)
+        if result is None or len(result) == 0:
+            self.messages.append('intersection echouee : ' + label)
+            return None
+        return result[0] if len(result) == 1 else list(result)
+
+
+class CadQueryGeometry(object):
+    """CadQuery (tests hors Rhino). Meme convention : Y = -y."""
+
+    def __init__(self):
+        import cadquery as cq
+        self.cq = cq
+        self.messages = []
+
+    def box(self, x0, y0, z0, x1, y1, z1):
+        cq = self.cq
+        X0, X1 = sorted((x0, x1)); Y0, Y1 = sorted((-y0, -y1)); Z0, Z1 = sorted((z0, z1))
+        return cq.Solid.makeBox(X1 - X0, Y1 - Y0, Z1 - Z0, cq.Vector(X0, Y0, Z0))
+
+    def cylinder(self, center_x, center_y, z0, z1, diameter):
+        cq = self.cq
+        return cq.Solid.makeCylinder(diameter / 2.0, abs(z1 - z0), cq.Vector(center_x, -center_y, min(z0, z1)))
+
+    def prism(self, profile, axis, a0, a1):
+        cq = self.cq
+        if axis == 'y':
+            pts = [cq.Vector(u, -a0, z) for u, z in profile]
+            vec = cq.Vector(0, -(a1 - a0), 0)
+        elif axis == 'x':
+            pts = [cq.Vector(a0, -u, z) for u, z in profile]
+            vec = cq.Vector(a1 - a0, 0, 0)
+        else:
+            pts = [cq.Vector(u, -v, a0) for u, v in profile]
+            vec = cq.Vector(0, 0, a1 - a0)
+        face = cq.Face.makeFromWires(cq.Wire.makePolygon(pts, close=True))
+        return cq.Solid.extrudeLinear(face, vec)
+
+    def cone(self, center_x, center_y, z0, z1, diameter0, diameter1):
+        cq = self.cq
+        return cq.Solid.makeCone(diameter0 / 2.0, diameter1 / 2.0, z1 - z0, cq.Vector(center_x, -center_y, z0))
+
+    def cone_y(self, center_x, center_z, y0, y1, diameter0, diameter1):
+        cq = self.cq
+        direction = cq.Vector(0, -1 if y1 > y0 else 1, 0)
+        return cq.Solid.makeCone(diameter0 / 2.0, diameter1 / 2.0, abs(y1 - y0), cq.Vector(center_x, -y0, center_z), direction)
+
+    def cylinder_y(self, center_x, center_z, y0, y1, diameter):
+        cq = self.cq
+        return cq.Solid.makeCylinder(diameter / 2.0, abs(y1 - y0), cq.Vector(center_x, -min(y0, y1), center_z),
+                                     cq.Vector(0, -1, 0))
+
+    def rounded_box(self, x0, y0, x1, y1, radius, z0, z1):
+        cq = self.cq
+        radius = max(0.05, min(radius, (x1 - x0) / 2.0 - 0.01, (y1 - y0) / 2.0 - 0.01))
+        wp = (cq.Workplane('XY').workplane(offset=z0).center((x0 + x1) / 2.0, -(y0 + y1) / 2.0)
+              .rect(x1 - x0, y1 - y0).extrude(z1 - z0).edges('|Z').fillet(radius))
+        return wp.val()
+
+    def rounded_loft(self, x0, y0, x1, y1, radius, sections):
+        cq = self.cq
+        wires = []
+        for z, inset in sections:
+            w, h = (x1 - x0) - 2 * inset, (y1 - y0) - 2 * inset
+            r = max(0.05, min(radius - inset, w / 2.0 - 0.01, h / 2.0 - 0.01))
+            face = (cq.Workplane('XY').workplane(offset=z).center((x0 + x1) / 2.0, -(y0 + y1) / 2.0)
+                    .rect(w, h).extrude(0.1).edges('|Z').fillet(r).faces('<Z').val())
+            wires.append(face.outerWire())
+        return cq.Solid.makeLoft(wires, True)
+
+    def union(self, breps, label=''):
+        breps = flatten(breps)
+        if not breps:
+            return None
+        merged = breps[0]
+        for solid in breps[1:]:
+            merged = merged.fuse(solid)
+        return merged.clean()
+
+    def difference(self, target, cutters, label=''):
+        cutters = flatten(cutters)
+        if target is None or not cutters:
+            return target
+        result = target
+        for cutter in cutters:
+            result = result.cut(cutter)
+        return result.clean()
+
+    def intersection(self, first, second, label=''):
+        return first.intersect(second).clean()
+
+
+def flatten(items):
+    out = []
+    for item in (items if isinstance(items, (list, tuple)) else [items]):
+        if isinstance(item, (list, tuple)):
+            out.extend(flatten(item))
+        elif item is not None:
+            out.append(item)
+    return out
+
+
+# ----------------------------------------------------------------------------------------------
+# GEOMETRIE DU BOITIER
+# ----------------------------------------------------------------------------------------------
+def build_enclosure(geo, p):
+    board_w, board_l = p['board_width'], p['board_length']
+    wall = p['wall_thickness']
+    gap = p['board_to_wall_gap']
+
+    # --- altitudes (z = 0 sur la face dessus de la carte) ---
+    z_floor_inner = -p['board_thickness'] - p['gap_below_board'] - p['height_below_board']
+    z_floor_outer = z_floor_inner - p['floor_thickness']
+    z_split = p['height_above_board'] + p['gap_above_board']      # face interieure du couvercle = plan de joint
+    z_top = z_split + p['lid_thickness']
+
+    # --- contour interieur (repere fiche) ---
+    inner_x0, inner_y0, inner_x1 = -gap, -gap, board_w + gap
+    inner_y1 = board_l + max(p['usb_protrusion'] + 0.2, p['sd_protrusion'] + p['sd_gap'])   # bout USB
+    inner_radius = max(0.5, p['corner_radius'] - wall)
+    outer_face_usb = inner_y1 + wall                                # face exterieure du bout USB
+    usb_recess = outer_face_usb - (board_l + p['usb_protrusion'])   # retrait de la prise USB-C
+
+    def wall_band(offset_in, offset_out, z0, z1):
+        """Anneau suivant la paroi, entre deux decalages (positif = vers l'exterieur) du contour interieur."""
+        # vers l'interieur, le rayon des coins ne peut pas devenir negatif : on le borne (coin quasi vif),
+        # sans toucher au decalage (sinon la bande est plus mince que demande)
+        outer = geo.rounded_box(inner_x0 - offset_out, inner_y0 - offset_out, inner_x1 + offset_out,
+                                inner_y1 + offset_out, max(0.1, inner_radius + offset_out), z0, z1)
+        inner = geo.rounded_box(inner_x0 - offset_in, inner_y0 - offset_in, inner_x1 + offset_in,
+                                inner_y1 + offset_in, max(0.05, inner_radius + offset_in), z0 - 0.01, z1 + 0.01)
+        return geo.difference(outer, [inner], 'wall band')
+
+    # ======================= COQUE BASSE (PETG) =======================
+    chamfer_b = p['bottom_chamfer']
+    base = geo.rounded_loft(inner_x0 - wall, inner_y0 - wall, inner_x1 + wall, outer_face_usb, inner_radius + wall,
+                            [(z_floor_outer, chamfer_b), (z_floor_outer + chamfer_b, 0.0), (z_split, 0.0)])
+    cavity = geo.rounded_box(inner_x0, inner_y0, inner_x1, inner_y1, inner_radius, z_floor_inner, z_split + 1.0)
+
+    usb_x, usb_z = p['usb_center_x'], p['usb_center_z']
+    open_w, open_h = p['usb_opening_width'], p['usb_opening_height']
+    usb_opening = geo.box(usb_x - open_w / 2, board_l, usb_z - open_h / 2,
+                          usb_x + open_w / 2, outer_face_usb + 5, usb_z + open_h / 2)
+    flange = p['cap_flange_margin']
+    # trou borgne de la goupille d'ancrage du bouchon (paroi exterieure, a gauche de l'ouverture)
+    anchor_x = usb_x - open_w / 2 - flange - p['tether_length'] - p['tether_width'] / 2
+    anchor_z = p['anchor_center_z']
+    flange_t = p['cap_flange_thickness']
+    pocket_floor = outer_face_usb - flange_t                        # fond de la poche du bouchon
+    anchor_hole = geo.cylinder_y(anchor_x, anchor_z, inner_y1 - 0.1, pocket_floor + 0.1, p['anchor_hole_diameter'])
+
+    # rainure du joint : le vide dans le PETG = volume TPU complet
+    wall_mid = wall / 2.0
+    groove_tpu_w = p['groove_slot_width'] + 2 * p['groove_side_thickness']
+    z_slot_bottom = z_split - p['groove_slot_depth']
+    z_anchor_bottom = z_slot_bottom - p['groove_anchor_height']
+    groove_cut = wall_band(wall_mid - groove_tpu_w / 2, wall_mid + groove_tpu_w / 2, z_slot_bottom, z_split + 0.01)
+    groove_anchor = wall_band(wall_mid - p['groove_anchor_width'] / 2, wall_mid + p['groove_anchor_width'] / 2,
+                              z_anchor_bottom, z_slot_bottom + 0.01)
+    groove_body = wall_band(wall_mid - groove_tpu_w / 2, wall_mid + groove_tpu_w / 2, z_slot_bottom, z_split)
+
+    # logements des clips dans la face interieure de la paroi (sous le bourrelet du joint)
+    clip_specs = clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split)
+    clip_recesses = []
+    for spec in clip_specs:
+        depth = p['clip_hook_depth'] - p['skirt_gap'] + p['clip_recess_gap']
+        z_r0 = spec['z0'] - p['clip_recess_gap']
+        z_r1 = min(spec['z1'] + 0.05, z_anchor_bottom - 0.02)
+        half = p['clip_hook_length'] / 2 + 0.3
+        if spec['axis'] == 'y':          # cote gauche / droit : crochet vers -x / +x
+            u0, u1 = sorted((spec['wall_face'] - spec['sign'] * 0.01, spec['wall_face'] + spec['sign'] * depth))
+            clip_recesses.append(geo.box(u0, spec['center'] - half, z_r0, u1, spec['center'] + half, z_r1))
+        else:                            # bout USB : crochet vers +y
+            u0, u1 = sorted((spec['wall_face'] - spec['sign'] * 0.01, spec['wall_face'] + spec['sign'] * depth))
+            clip_recesses.append(geo.box(spec['center'] - half, u0, z_r0, spec['center'] + half, u1, z_r1))
+    # encoche de levier, cote coque basse (bord superieur exterieur)
+    notch_x0 = p['pry_notch_x'] - p['pry_notch_width'] / 2
+    notch_x1 = p['pry_notch_x'] + p['pry_notch_width'] / 2
+    outer_face_far = inner_y0 - wall
+    pry_notch_base = geo.box(notch_x0, outer_face_far - 1.0, z_split - p['pry_notch_base_height'],
+                             notch_x1, outer_face_far + p['pry_notch_base_depth'], z_split + 0.1)
+
+    # poche du bouchon USB dans la face : collerette + laniere + languette affleurent la face.
+    # Le haut de la collerette s'arrete sous le bourrelet du joint ; au-dessus, c'est le bouchon
+    # lui-meme qui ferme l'ouverture, a fleur de face.
+    side_face_x = inner_x1 + wall
+    flange_x0, flange_x1 = usb_x - open_w / 2 - flange, usb_x + open_w / 2 + flange
+    flange_z0 = usb_z - open_h / 2 - flange
+    flange_z1 = min(usb_z + open_h / 2 + flange, z_anchor_bottom - 0.3 - p['cap_pocket_gap'])
+    tab_z0, tab_z1 = usb_z - p['cap_tab_width'] / 2, usb_z + p['cap_tab_width'] / 2
+    pg = p['cap_pocket_gap']
+    pocket_cut_y0, pocket_cut_y1 = pocket_floor, outer_face_usb + 1.0
+    cap_pocket = [
+        geo.box(flange_x0 - pg, pocket_cut_y0, flange_z0 - pg, flange_x1 + pg, pocket_cut_y1, flange_z1 + pg),
+        geo.box(anchor_x, pocket_cut_y0, anchor_z - p['tether_width'] / 2 - pg, flange_x0, pocket_cut_y1,
+                anchor_z + p['tether_width'] / 2 + pg),
+        geo.cylinder_y(anchor_x, anchor_z, pocket_cut_y0, pocket_cut_y1, p['anchor_pin_diameter'] + 1.4 + 2 * pg),
+        geo.box(flange_x1 - 0.1, pocket_cut_y0, tab_z0 - pg, side_face_x + p['cap_tab_overhang'] + 2, pocket_cut_y1, tab_z1 + pg),
+    ]
+
+    vent_x, vent_y = p['vent_x'], p['vent_y']
+    vent_hole_bottom = geo.cylinder(vent_x, vent_y, z_floor_outer - 0.1, z_floor_inner + 0.1, p['vent_hole_diameter'])
+
+    base = geo.difference(base, [cavity, usb_opening, anchor_hole] + cap_pocket + [
+                                 groove_cut, groove_anchor, vent_hole_bottom, pry_notch_base] + clip_recesses, 'lower shell')
+
+    # appuis de la carte : rebords le long des bords libres + plots
+    z_board_bottom = -p['board_thickness']
+    ledge = p['ledge_width']
+    supports = [
+        geo.box(inner_x0 - 0.2, inner_y0 + 1.0, z_floor_inner - 0.1, inner_x0 + ledge + 0.3, board_l - 2.0, z_board_bottom),
+        geo.box(inner_x1 - ledge - 0.3, inner_y0 + 1.0, z_floor_inner - 0.1, inner_x1 + 0.2, board_l - 2.0, z_board_bottom),
+        geo.box(inner_x0 + 1.0, inner_y0 - 0.2, z_floor_inner - 0.1, 21.0, inner_y0 + ledge + 0.3, z_board_bottom),  # hors zone JST
+    ]
+    for (post_x, post_y) in p['post_positions']:
+        supports.append(geo.cylinder(post_x, post_y, z_floor_inner - 0.1, z_board_bottom, p['post_diameter']))
+
+    boss_d = p['vent_bore_diameter'] + 2 * p['vent_boss_wall']
+    vent_boss_bottom = geo.difference(
+        geo.cylinder(vent_x, vent_y, z_floor_inner - 0.1, z_floor_inner + p['vent_boss_depth'], boss_d),
+        [geo.cylinder(vent_x, vent_y, z_floor_inner - 0.2, z_floor_inner + p['vent_boss_depth'] + 0.1, p['vent_bore_diameter'])],
+        'bottom vent boss')
+    vent_grid_bottom = vent_grid(geo, p, vent_x, vent_y, z_floor_outer, z_floor_inner)
+    base = geo.union([base, vent_boss_bottom, vent_grid_bottom] + supports, 'lower shell + supports')
+
+    tpu_base = geo.difference(
+        geo.union([groove_body, groove_anchor], 'groove'),
+        [wall_band(wall_mid - p['groove_slot_width'] / 2, wall_mid + p['groove_slot_width'] / 2, z_slot_bottom, z_split + 0.1),
+         wall_band(wall_mid - p['groove_slot_width'] / 2, wall_mid + p['groove_slot_width'] / 2 + p['groove_chamfer'],
+                   z_split - p['groove_chamfer'], z_split + 0.1),
+         usb_opening],
+        'groove slot')
+
+    # ======================= COUVERCLE (PETG) =======================
+    chamfer_t = p['top_chamfer']
+    lid = geo.rounded_loft(inner_x0 - wall, inner_y0 - wall, inner_x1 + wall, outer_face_usb, inner_radius + wall,
+                           [(z_split, 0.0), (z_top - chamfer_t, 0.0), (z_top, chamfer_t)])
+
+    skirt_in = -p['skirt_gap'] - p['skirt_thickness']
+    skirt_out = -p['skirt_gap']
+    skirt = wall_band(skirt_in, skirt_out, z_split - p['skirt_height'], z_split + 0.01)
+    # pas de jupe sous la membrane du bouton (elle la rigidifierait)
+    button_x, button_y = p['button_x'], p['button_y']
+    skirt = geo.difference(skirt, [geo.cylinder(button_x, button_y, z_split - p['skirt_height'] - 1.0, z_split + 0.2,
+                                                 p['button_flex_diameter'] + 1.0)], 'skirt / button')
+    # clips : fente sous chaque poutre (la poutre ne tient plus qu'a ses deux bouts) + crochet
+    clip_slots, clip_hooks, beam_stiffeners = [], [], []
+    beam_t = max(p['clip_beam_thickness'], p['skirt_thickness'])
+    z_beam0 = z_split - p['skirt_height']
+    for spec in clip_specs:
+        L = p['clip_beam_length']
+        zs0 = z_split - p['clip_slot']
+        sgn = spec['sign']
+        if spec['axis'] == 'y':
+            u0, u1 = sorted((spec['beam_face'] + sgn * 0.1, spec['beam_face'] - sgn * (beam_t + 0.1)))
+            clip_slots.append(geo.box(u0, spec['center'] - L / 2, zs0, u1, spec['center'] + L / 2, z_split + 0.1))
+            if beam_t > p['skirt_thickness']:
+                a0, a1 = sorted((spec['beam_face'] - sgn * (p['skirt_thickness'] - 0.01), spec['beam_face'] - sgn * beam_t))
+                beam_stiffeners.append(geo.box(a0, spec['center'] - L / 2, z_beam0, a1, spec['center'] + L / 2, z_split + 0.01))
+        else:
+            u0, u1 = sorted((spec['beam_face'] + sgn * 0.1, spec['beam_face'] - sgn * (beam_t + 0.1)))
+            clip_slots.append(geo.box(spec['center'] - L / 2, u0, zs0, spec['center'] + L / 2, u1, z_split + 0.1))
+            if beam_t > p['skirt_thickness']:
+                a0, a1 = sorted((spec['beam_face'] - sgn * (p['skirt_thickness'] - 0.01), spec['beam_face'] - sgn * beam_t))
+                beam_stiffeners.append(geo.box(spec['center'] - L / 2, a0, z_beam0, spec['center'] + L / 2, a1, z_split + 0.01))
+        clip_hooks.append(geo.prism(spec['hook_profile'], spec['axis'],
+                                    spec['center'] - p['clip_hook_length'] / 2, spec['center'] + p['clip_hook_length'] / 2))
+    skirt = geo.difference(geo.union([skirt] + beam_stiffeners, 'clip stiffeners'), clip_slots, 'clip slots')
+    # encoche de levier, cote couvercle (bord inferieur exterieur)
+    pry_notch_lid = geo.box(notch_x0, outer_face_far - 1.0, z_split - 0.1,
+                            notch_x1, outer_face_far + p['pry_notch_lid_depth'], z_split + p['pry_notch_lid_height'])
+
+    # levre TPU, decalee vers l'exterieur pour appuyer sur le flanc exterieur de la rainure
+    lip_mid = wall_mid + p['groove_slot_width'] / 2 - p['lip_thickness'] / 2 + p['lip_interference']
+    lip = wall_band(lip_mid - p['lip_thickness'] / 2, lip_mid + p['lip_thickness'] / 2, z_split - p['lip_length'], z_split)
+    lip_neck = wall_band(lip_mid - p['lip_neck_width'] / 2, lip_mid + p['lip_neck_width'] / 2,
+                         z_split - 0.01, z_split + p['lip_neck_height'] + 0.01)
+    lip_anchor = wall_band(lip_mid - p['lip_anchor_width'] / 2, lip_mid + p['lip_anchor_width'] / 2,
+                           z_split + p['lip_neck_height'], z_split + p['lip_neck_height'] + p['lip_anchor_height'])
+
+    # bouton : disque TPU affleurant + poussoir PETG pose dessus
+    # --- bouton ---
+    # membrane : face O15 (epaisseur 0,6) + collerette annulaire O13-O17 juste sous la levre PETG
+    z_membrane_bottom = z_top - p['button_tpu_thickness']
+    z_flange_top = z_top - p['button_lip_thickness']
+    z_flange_bottom = z_flange_top - p['button_flange_thickness']
+    button_face = geo.cylinder(button_x, button_y, z_membrane_bottom, z_top, p['button_flex_diameter'])
+    button_flange = geo.difference(
+        geo.cylinder(button_x, button_y, z_flange_bottom, z_flange_top, p['button_flange_diameter']),
+        [geo.cylinder(button_x, button_y, z_flange_bottom - 0.1, z_flange_top + 0.1, p['button_flange_inner_diameter'])],
+        'button flange')
+    button_bump = (geo.cylinder(button_x, button_y, z_top - 0.01, z_top + p['button_bump_height'], p['button_bump_diameter'])
+                   if p['button_bump_height'] > 0 else None)
+    button_cut = [geo.cylinder(button_x, button_y, z_membrane_bottom, z_top + 0.1, p['button_flex_diameter']),
+                  geo.cylinder(button_x, button_y, z_flange_bottom, z_flange_top, p['button_flange_diameter'])]
+    button_flex_zone = geo.cylinder(button_x, button_y, z_split - 0.1, z_membrane_bottom + 0.01, p['button_flex_diameter'])
+    # poussoir : tete prise en sandwich entre la membrane et une bague TPU (verrouillage mecanique,
+    # le collage TPU/PETG n'est plus indispensable). Imprime couvercle a l'envers : membrane, tete,
+    # bague, puis tige : chaque couche repose sur la precedente.
+    z_plunger_bottom = p['switch_height'] + p['plunger_gap']
+    z_head_top = z_membrane_bottom
+    z_head_bottom = z_head_top - p['plunger_head_thickness']
+    z_ring_bottom = z_head_bottom - p['retainer_ring_thickness']
+    plunger = geo.union([
+        geo.cylinder(button_x, button_y, z_plunger_bottom, z_head_bottom + 0.01, p['plunger_diameter']),
+        geo.cylinder(button_x, button_y, z_head_bottom, z_head_top, p['plunger_head_diameter']),
+    ], 'plunger')
+    retainer_ring = geo.difference(
+        geo.cylinder(button_x, button_y, z_ring_bottom, z_membrane_bottom + 0.01, p['retainer_ring_diameter']),
+        [geo.cylinder(button_x, button_y, z_ring_bottom - 0.1, z_head_bottom + 0.1, p['plunger_diameter']),
+         geo.cylinder(button_x, button_y, z_head_bottom, z_head_top + 0.1, p['plunger_head_diameter'])],
+        'retainer ring')
+
+    vent_hole_top = geo.cylinder(vent_x, vent_y, z_split - 0.1, z_top + 0.1, p['vent_hole_diameter'])
+    vent_boss_top = geo.difference(
+        geo.cylinder(vent_x, vent_y, z_split - p['vent_boss_depth'], z_split + 0.1, boss_d),
+        [geo.cylinder(vent_x, vent_y, z_split - p['vent_boss_depth'] - 0.1, z_split + 0.2, p['vent_bore_diameter'])],
+        'top vent boss')
+    vent_grid_top = vent_grid(geo, p, vent_x, vent_y, z_split, z_top)
+
+    led_window_hole = geo.cylinder(p['led_window_x'], p['led_window_y'], z_split - 0.1, z_top + 0.1, p['led_window_diameter'])
+    piezo_ring = geo.difference(
+        geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - p['piezo_ring_height'], z_split + 0.1, p['piezo_diameter'] + 0.8),
+        [geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - p['piezo_ring_height'] - 0.1, z_split + 0.2,
+                      p['piezo_diameter'] - 2 * p['piezo_ring_width'])],
+        'piezo ring')
+    piezo_sound_hole = geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - 0.1, z_top + 0.1, p['piezo_hole_diameter'])
+    hold_down_pins = []
+    for pin in p['pin_positions']:
+        pin_x, pin_y = pin[0], pin[1]
+        along = pin[2] if len(pin) > 2 else 'x'
+        hl = p['pin_length'] / 2 if along == 'x' else p['pin_width'] / 2
+        hw = p['pin_width'] / 2 if along == 'x' else p['pin_length'] / 2
+        # le muret ne depasse jamais la face exterieure de la jupe (jeu skirt_gap avec la paroi)
+        sg = p['skirt_gap']
+        x0, x1 = max(pin_x - hl, inner_x0 + sg), min(pin_x + hl, inner_x1 - sg)
+        y0, y1 = max(pin_y - hw, inner_y0 + sg), min(pin_y + hw, inner_y1 - sg)
+        hold_down_pins.append(geo.box(x0, y0, p['pin_gap'], x1, y1, z_split + 0.1))
+
+    lid = geo.union([lid, skirt, vent_boss_top, piezo_ring] + clip_hooks + hold_down_pins, 'lid')
+    lid = geo.difference(lid, button_cut + [pry_notch_lid, button_flex_zone, vent_hole_top, led_window_hole, piezo_sound_hole,
+                               lip_neck, lip_anchor], 'lid holes')
+    lid = geo.union([lid, vent_grid_top], 'top vent grid')
+
+    tpu_lid = [geo.union([lip, lip_neck, lip_anchor], 'lip'),
+               geo.union([button_face, button_flange, button_bump, retainer_ring], 'button')]
+    led_window = geo.cylinder(p['led_window_x'], p['led_window_y'], z_split, z_top, p['led_window_diameter'] - 0.05)
+
+    # ======================= PIECES TPU SEPAREES =======================
+    vent_rings = [
+        geo.difference(geo.cylinder(vent_x, vent_y, z_split - 0.2 - p['vent_ring_height'], z_split - 0.2, p['vent_ring_outer_diameter']),
+                       [geo.cylinder(vent_x, vent_y, z_split - 0.3 - p['vent_ring_height'], z_split - 0.1, p['vent_ring_inner_diameter'])],
+                       'top vent ring'),
+        geo.difference(geo.cylinder(vent_x, vent_y, z_floor_inner + 0.2, z_floor_inner + 0.2 + p['vent_ring_height'], p['vent_ring_outer_diameter']),
+                       [geo.cylinder(vent_x, vent_y, z_floor_inner + 0.1, z_floor_inner + 0.3 + p['vent_ring_height'], p['vent_ring_inner_diameter'])],
+                       'bottom vent ring'),
+    ]
+
+    # bouchon USB : piece PLATE (collerette + bouchon + laniere + goupille), en position montee.
+    # A plat sur le plateau, face exterieure de la collerette en bas : aucune partie en porte-a-faux.
+    fit = p['cap_interference']
+    # bouchon sur toute l'epaisseur de la paroi ; faces exterieures a fleur de la face du boitier
+    # (decalages de 0,02 mm entre pieces : pas de faces coplanaires dans l'union)
+    cap_plug = geo.box(usb_x - open_w / 2 - fit, outer_face_usb - wall, usb_z - open_h / 2 - fit,
+                       usb_x + open_w / 2 + fit, outer_face_usb - 0.02, usb_z + open_h / 2 + fit)
+    cc = p['cap_flange_clearance']
+    cap_flange = geo.box(flange_x0 + cc, pocket_floor, flange_z0 + cc, flange_x1 - cc, outer_face_usb, flange_z1 - cc)
+    # (languette et laniere 0,02 mm plus minces que la collerette : pas de faces coplanaires)
+    cap_tab = geo.box(flange_x1 - 0.5, pocket_floor + 0.02, tab_z0 + cc, side_face_x + p['cap_tab_overhang'],
+                      outer_face_usb - 0.02, tab_z1 - cc)
+    tether = geo.box(anchor_x, pocket_floor + 0.02, anchor_z - p['tether_width'] / 2 + cc,
+                     flange_x0 + 0.5, outer_face_usb - 0.02, anchor_z + p['tether_width'] / 2 - cc)
+    tether_end = geo.cylinder_y(anchor_x, anchor_z, pocket_floor + 0.03, outer_face_usb - 0.03, p['anchor_pin_diameter'] + 1.4 - 2 * cc)
+    head_rise = (p['anchor_head_diameter'] - p['anchor_pin_diameter']) / 2.0     # cone a 45 deg
+    anchor_pin = [
+        geo.cylinder_y(anchor_x, anchor_z, inner_y1, pocket_floor + 0.5, p['anchor_pin_diameter']),
+        geo.cone_y(anchor_x, anchor_z, inner_y1 + 0.01, inner_y1 - head_rise, p['anchor_pin_diameter'], p['anchor_head_diameter']),
+        geo.cone_y(anchor_x, anchor_z, inner_y1 - head_rise + 0.01, inner_y1 - head_rise - p['anchor_tip_length'],
+                   p['anchor_head_diameter'], p['anchor_tip_diameter']),
+    ]
+    # partie interieure du bouchon (au-dela de la paroi) + crans a 45 deg (imprimables : piece a plat,
+    # bouchon vers le haut ; face de retenue = porte-a-faux a 45 deg, face d'entree plus douce)
+    xl, xr = usb_x - open_w / 2 - fit, usb_x + open_w / 2 + fit
+    zb = usb_z - open_h / 2 - fit
+    zt_in = p['cap_inner_top_z']
+    y_face = inner_y1 - 0.05                       # crans 0,05 mm apres la face interieure
+    y_tip = inner_y1 - p['cap_inner_length']
+    b = p['cap_barb']
+    lead = y_face - b - y_tip                      # longueur de la rampe d'entree
+    cap_inner = geo.box(xl, y_tip, zb, xr, inner_y1 + 0.01, zt_in)
+    barbs = [
+        geo.prism([(xl + 0.3, y_face + 0.01), (xl - b, y_face - b), (xl - b, y_face - b - 0.05), (xl + 0.3, y_tip + 0.01)],
+                  'z', zb + 0.01, zt_in - 0.01),
+        geo.prism([(xr - 0.3, y_face + 0.01), (xr + b, y_face - b), (xr + b, y_face - b - 0.05), (xr - 0.3, y_tip + 0.01)],
+                  'z', zb + 0.01, zt_in - 0.01),
+        geo.prism([(y_face + 0.01, zb + 0.3), (y_face - b, zb - b), (y_face - b - 0.05, zb - b), (y_tip + 0.01, zb + 0.3)],
+                  'x', xl + 0.01, xr - 0.01),
+    ]
+    sh = p['cap_shell']
+    cap_hollow = geo.box(xl + sh, y_tip - 0.1, zb + sh, xr - sh, outer_face_usb - p['cap_solid_depth'], zt_in - sh)
+    anchor_bore = geo.cylinder_y(anchor_x, anchor_z, inner_y1 - 5, outer_face_usb - p['cap_solid_depth'], p['anchor_bore_diameter'])
+    usb_cap = geo.union([cap_plug, cap_inner, cap_flange, cap_tab, tether, tether_end] + barbs + anchor_pin, 'usb cap')
+    usb_cap = geo.difference(usb_cap, [cap_hollow, anchor_bore], 'usb cap')
+    tpu_parts = vent_rings + [usb_cap]
+
+    # ======================= REFERENCE : carte et modules =======================
+    z_board = -p['board_thickness']
+    reference = [
+        geo.box(0, 0, z_board, board_w, board_l, 0),                                         # carte support
+        geo.box(1, 1, 0, 21, 23, p['height_above_board']),                                   # GPS
+        geo.box(25.2, 10.7, 0, 42.98, board_l, 4.2),                                         # TinyS3[D]
+        geo.box(30.5, board_l - 0.1, 1.0, 37.7, board_l + p['usb_protrusion'], 4.2),         # prise USB-C
+        geo.box(0.6, 27.5, 0, 24.6, 46.5, 2.0),                                              # Fermion
+        geo.box(32.25, 5.05, 0, 37.35, 10.15, p['switch_height']),                           # SW1
+        geo.box(25.2, board_l - 37.84, z_board, 42.98, board_l, z_board - p['height_below_board']),  # shield + JST
+        geo.box(28.5, board_l - 2, z_board - 5.6, 39.5, board_l + p['sd_protrusion'], z_board - 4.8),  # carte microSD
+        geo.box(1, 1, z_board, 1 + p['battery_width'], 1 + p['battery_length'], z_board - p['battery_thickness']),  # batterie
+    ]
+
+    outer_size = (inner_x1 - inner_x0 + 2 * wall, outer_face_usb - inner_y0 + wall, z_top - z_floor_outer, usb_recess)
+    return dict(PETG_base=[base], TPU_base=[tpu_base], PETG_lid=[lid, plunger], TPU_lid=tpu_lid,
+                CLEAR=[led_window], TPU_parts=tpu_parts, REF=reference, outer_size=outer_size)
+
+
+def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
+    """Position et profil des crochets. axis = direction de la poutre ('y' : cotes gauche/droit, 'x' : bout USB)."""
+    import math
+    d = p['clip_hook_depth']
+    lead_h = d * math.tan(math.radians(p['clip_lead_in_angle']))
+    release_h = d * math.tan(math.radians(p['clip_release_angle']))
+    flat_h = 0.05
+    z0 = z_split - p['skirt_height']
+    z1 = z0 + lead_h + flat_h + release_h
+    specs = []
+    for side, center in p['clip_positions']:
+        if side == 'left':
+            axis, sign, wall_face = 'y', -1.0, inner_x0
+        elif side == 'right':
+            axis, sign, wall_face = 'y', 1.0, inner_x1
+        elif side == 'far':
+            axis, sign, wall_face = 'x', -1.0, inner_y0
+        else:
+            axis, sign, wall_face = 'x', 1.0, inner_y1
+        beam_face = wall_face - sign * p['skirt_gap']        # face exterieure de la jupe
+        u = beam_face
+        profile = [(u - sign * 0.05, z0), (u, z0), (u + sign * d, z0 + lead_h), (u + sign * d, z0 + lead_h + flat_h),
+                   (u, z1), (u - sign * 0.05, z1)]
+        specs.append(dict(axis=axis, sign=sign, center=center, wall_face=wall_face, beam_face=beam_face,
+                          hook_profile=profile, z0=z0, z1=z1))
+    return specs
+
+
+def vent_grid(geo, p, center_x, center_y, z0, z1):
+    """Grille croisee : couches alternees 0/90 deg, decalees d'un demi-pas toutes les deux couches."""
+    hole_d = p['vent_hole_diameter']
+    bar_w = p['grid_bar_width']
+    pitch = bar_w + p['grid_bar_gap']
+    layer_count = max(1, int(round((z1 - z0) / p['grid_layer_height'])))
+    layer_h = (z1 - z0) / layer_count
+    bars = []
+    bar_count = int(hole_d / pitch) + 3
+    half_len = hole_d / 2.0 + 0.4
+    for layer in range(layer_count):
+        za, zb = z0 + layer * layer_h - 0.01, z0 + (layer + 1) * layer_h + 0.01   # recouvrement entre couches
+        shift = (pitch / 2.0) if (layer // 2) % 2 else 0.0
+        for i in range(-bar_count, bar_count + 1):
+            c = i * pitch + shift
+            if abs(c) > hole_d / 2.0 + bar_w:
+                continue
+            if layer % 2 == 0:
+                bars.append(geo.box(center_x + c - bar_w / 2, center_y - half_len, za, center_x + c + bar_w / 2, center_y + half_len, zb))
+            else:
+                bars.append(geo.box(center_x - half_len, center_y + c - bar_w / 2, za, center_x + half_len, center_y + c + bar_w / 2, zb))
+    lattice = geo.union(bars, 'vent grid')
+    return geo.intersection(lattice, geo.cylinder(center_x, center_y, z0, z1, hole_d + 0.2), 'vent grid')
+
+
+# ----------------------------------------------------------------------------------------------
+# EXECUTION
+# ----------------------------------------------------------------------------------------------
+def params_from_inputs(namespace):
+    params = dict(PARAMS)
+    for name, default in PARAMS.items():
+        value = namespace.get(name)
+        if value is None:
+            continue
+        try:
+            params[name] = value if isinstance(default, tuple) else type(default)(value)
+        except Exception:
+            params[name] = value
+    return params
+
+
+def run_in_rhino(namespace):
+    geo = RhinoGeometry()
+    try:
+        import scriptcontext as sc
+        if sc.doc is not None and hasattr(sc.doc, 'ModelAbsoluteTolerance'):
+            geo.tolerance = sc.doc.ModelAbsoluteTolerance
+    except Exception:
+        pass
+    result = build_enclosure(geo, params_from_inputs(namespace))
+    report = ['Boitier : %.1f x %.1f x %.1f mm ; prise USB-C a %.1f mm sous la face' % result['outer_size']]
+    report += geo.messages if geo.messages else ['booleens OK']
+    return result, report
+
+
+OUTPUT_GROUPS = ['PETG_base', 'TPU_base', 'PETG_lid', 'TPU_lid', 'CLEAR', 'TPU_parts', 'REF']
+
+if __name__ == '__main__' or 'ghenv' in globals():
+    try:
+        import Rhino  # noqa
+        rhino_available = True
+    except Exception:
+        rhino_available = False
+    if rhino_available:
+        enclosure, report = run_in_rhino(globals())
+        if 'ghenv' in globals():
+            PETG_base = flatten(enclosure['PETG_base'])
+            TPU_base = flatten(enclosure['TPU_base'])
+            PETG_lid = flatten(enclosure['PETG_lid'])
+            TPU_lid = flatten(enclosure['TPU_lid'])
+            CLEAR = flatten(enclosure['CLEAR'])
+            TPU_parts = flatten(enclosure['TPU_parts'])
+            REF = flatten(enclosure['REF'])
+            log = '\n'.join(report)
+        else:
+            import System.Drawing as SD
+            doc = Rhino.RhinoDoc.ActiveDoc
+            layer_colors = dict(PETG_base=(70, 110, 160), TPU_base=(230, 120, 40), PETG_lid=(120, 160, 210),
+                                TPU_lid=(240, 150, 60), CLEAR=(200, 230, 255), TPU_parts=(250, 180, 90), REF=(60, 140, 80))
+            parent_index = doc.Layers.FindByFullPath('LOGGER', -1)
+            if parent_index < 0:
+                parent_index = doc.Layers.Add('LOGGER', SD.Color.Black)
+            for group in OUTPUT_GROUPS:
+                layer_index = doc.Layers.FindByFullPath('LOGGER::' + group, -1)
+                if layer_index < 0:
+                    layer = Rhino.DocObjects.Layer()
+                    layer.Name = group
+                    layer.Color = SD.Color.FromArgb(*layer_colors[group])
+                    layer.ParentLayerId = doc.Layers[parent_index].Id
+                    layer_index = doc.Layers.Add(layer)
+                attributes = Rhino.DocObjects.ObjectAttributes()
+                attributes.LayerIndex = layer_index
+                for brep in flatten(enclosure[group]):
+                    doc.Objects.AddBrep(brep, attributes)
+            doc.Views.Redraw()
+            print('\n'.join(report))

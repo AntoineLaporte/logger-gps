@@ -1,0 +1,237 @@
+(footprint "Shield_RTC_Logger_flat_bottom"
+	(version 20241229)
+	(generator "pcbnew")
+	(layer "F.Cu")
+	(at 0 0)
+	(property "Reference" "U2"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.08)
+			)
+		)
+)
+	(property "Value" "RTC Logger Shield"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+)
+	(fp_line
+		(start 25 8.959999)
+		(end 43.18 8.959999)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "B.CrtYd")
+)
+	(fp_line
+		(start 25 47.2)
+		(end 25 8.959999)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "B.CrtYd")
+)
+	(fp_line
+		(start 43.18 8.959999)
+		(end 43.18 47.2)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "B.CrtYd")
+)
+	(fp_line
+		(start 43.18 47.2)
+		(end 25 47.2)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "B.CrtYd")
+)
+	(fp_line
+		(start 25.2 9.159999)
+		(end 42.98 9.159999)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "B.Fab")
+)
+	(fp_line
+		(start 25.2 47)
+		(end 25.2 9.159999)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "B.Fab")
+)
+	(fp_line
+		(start 42.98 9.159999)
+		(end 42.98 47)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "B.Fab")
+)
+	(fp_line
+		(start 42.98 47)
+		(end 25.2 47)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "B.Fab")
+)
+	(pad "1" smd circle
+		(at 26.46 11.164999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "2" smd circle
+		(at 26.46 13.704999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "3" smd circle
+		(at 26.46 16.244999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "4" smd circle
+		(at 26.46 18.784999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "5" smd circle
+		(at 26.46 21.324999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "6" smd circle
+		(at 26.46 23.864999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "7" smd circle
+		(at 26.46 26.404999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "8" smd circle
+		(at 26.46 28.944999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "9" smd circle
+		(at 26.46 31.484999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "10" smd circle
+		(at 26.46 34.025)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "11" smd circle
+		(at 26.46 36.564999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "12" smd circle
+		(at 41.72 39.105)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "13" smd circle
+		(at 41.72 36.564999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "14" smd circle
+		(at 41.72 34.025)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "15" smd circle
+		(at 41.72 31.484999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "16" smd circle
+		(at 41.72 28.944999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "17" smd circle
+		(at 41.72 26.404999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "18" smd circle
+		(at 41.72 23.864999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "19" smd circle
+		(at 41.72 21.324999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "20" smd circle
+		(at 41.72 18.784999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "21" smd circle
+		(at 41.72 16.244999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "22" smd circle
+		(at 41.72 13.704999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(pad "23" smd circle
+		(at 41.72 11.164999)
+		(size 1.7 1.7)
+		(layers "B.Cu" "B.Mask")
+)
+	(embedded_fonts no)
+)
