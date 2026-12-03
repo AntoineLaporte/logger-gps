@@ -49,7 +49,8 @@ PARAMS = dict(
     # --- bout USB : prise USB-C et carte microSD ---
     usb_center_x=34.1, usb_center_z=2.6,
     usb_protrusion=0.8,           # depassement de la prise au-dela du bord de carte (A MESURER)
-    usb_opening_width=11.0, usb_opening_height=4.6,   # passe un surmoulage de cable <= 10,6 x 4,4
+    usb_opening_width=13.0, usb_opening_height=7.3,   # passe un surmoulage de cable generique <= 12,5 x 6,8
+    usb_opening_open_top=True,    # ouverture ouverte jusqu'au plan de joint : joint, jupe et anneau piezo coupes localement
     sd_protrusion=3.0,            # depassement de la carte microSD (A MESURER)
     sd_gap=0.5,
     # le bout USB du boitier est plat sur toute la hauteur : il est cale sur le plus long des deux
@@ -124,7 +125,7 @@ PARAMS = dict(
     cap_solid_depth=2.0,          # bouchon plein sur 2 mm depuis la face (liaison solide avec la collerette)
     cap_inner_length=1.4,         # depassement du bouchon au-dela de la face interieure de la paroi
     cap_barb=0.4,                 # saillie des crans
-    cap_inner_top_z=4.1,          # haut de la partie interieure (jupe du couvercle a z 4,3)
+    cap_inner_top_z=5.6,          # haut de la partie interieure (jupe du couvercle coupee au droit de l'ouverture)
     cap_flange_margin=0.9,        # debord de la collerette autour de l'ouverture
     cap_flange_thickness=1.0,     # = profondeur de la poche : le bouchon affleure la face
     cap_pocket_gap=0.15,          # jeu autour du bouchon dans sa poche
@@ -440,8 +441,14 @@ def build_enclosure(geo, p):
 
     usb_x, usb_z = p['usb_center_x'], p['usb_center_z']
     open_w, open_h = p['usb_opening_width'], p['usb_opening_height']
+    open_top = p['usb_opening_open_top']
+    usb_open_z1 = z_split + 0.01 if open_top else usb_z + open_h / 2
     usb_opening = geo.box(usb_x - open_w / 2, board_l, usb_z - open_h / 2,
-                          usb_x + open_w / 2, outer_face_usb + 5, usb_z + open_h / 2)
+                          usb_x + open_w / 2, outer_face_usb + 5, usb_open_z1)
+    # passage du surmoulage du cable a l'interieur (jusqu'a 0,3 mm de la prise) : coupe dans le couvercle
+    lid_cut_w = open_w / 2 + max(0.0, p['cap_barb'] - p['cap_interference']) + 0.3   # + crans du bouchon
+    usb_lid_cut = geo.box(usb_x - lid_cut_w, board_l + p['usb_protrusion'] + 0.3, usb_z - open_h / 2,
+                          usb_x + lid_cut_w, outer_face_usb + 1, z_split - 0.01)
     flange = p['cap_flange_margin']
     # trou borgne de la goupille d'ancrage du bouchon (paroi exterieure, a gauche de l'ouverture)
     anchor_x = usb_x - open_w / 2 - flange - p['tether_length'] - p['tether_width'] / 2
@@ -639,11 +646,16 @@ def build_enclosure(geo, p):
         hold_down_pins.append(geo.box(x0, y0, p['pin_gap'], x1, y1, z_split + 0.1))
 
     lid = geo.union([lid, skirt, vent_boss_top, piezo_ring] + clip_hooks + hold_down_pins, 'lid')
+    if open_top:
+        lid = geo.difference(lid, [usb_lid_cut], 'usb plug clearance')
     lid = geo.difference(lid, button_cut + [pry_notch_lid, button_flex_zone, vent_hole_top, led_window_hole, piezo_sound_hole,
                                lip_neck, lip_anchor], 'lid holes')
     lid = geo.union([lid, vent_grid_top], 'top vent grid')
 
-    tpu_lid = [geo.union([lip, lip_neck, lip_anchor], 'lip'),
+    lip_tpu = geo.union([lip, lip_neck, lip_anchor], 'lip')
+    if open_top:
+        lip_tpu = geo.difference(lip_tpu, [usb_lid_cut], 'lip usb cut')
+    tpu_lid = [lip_tpu,
                geo.union([button_face, button_flange, button_bump, retainer_ring], 'button')]
     led_window = geo.cylinder(p['led_window_x'], p['led_window_y'], z_split, z_top, p['led_window_diameter'] - 0.05)
 
@@ -663,7 +675,8 @@ def build_enclosure(geo, p):
     # bouchon sur toute l'epaisseur de la paroi ; faces exterieures a fleur de la face du boitier
     # (decalages de 0,02 mm entre pieces : pas de faces coplanaires dans l'union)
     cap_plug = geo.box(usb_x - open_w / 2 - fit, outer_face_usb - wall, usb_z - open_h / 2 - fit,
-                       usb_x + open_w / 2 + fit, outer_face_usb - 0.02, usb_z + open_h / 2 + fit)
+                       usb_x + open_w / 2 + fit, outer_face_usb - 0.02,
+                       (z_split - 0.15) if open_top else usb_z + open_h / 2 + fit)
     cc = p['cap_flange_clearance']
     cap_flange = geo.box(flange_x0 + cc, pocket_floor, flange_z0 + cc, flange_x1 - cc, outer_face_usb, flange_z1 - cc)
     # (languette et laniere 0,02 mm plus minces que la collerette : pas de faces coplanaires)
