@@ -36,7 +36,7 @@ PARAMS = dict(
     board_width=44.0, board_length=47.0, board_thickness=0.8,
     height_below_board=6.55,      # shield + fiche JST sous la carte
     gap_below_board=0.3,
-    height_above_board=6.0,       # GPS BE-220 au-dessus
+    height_above_board=8.2,       # GPS BE-220 (6,0) + 2,2 : cadre ferme autour de l'ouverture USB, jupe au-dessus du surmoulage
     gap_above_board=0.4,
     board_to_wall_gap=0.3,
     # --- parois ---
@@ -50,7 +50,7 @@ PARAMS = dict(
     usb_center_x=34.1, usb_center_z=2.6,
     usb_protrusion=0.8,           # depassement de la prise au-dela du bord de carte (A MESURER)
     usb_opening_width=13.0, usb_opening_height=7.3,   # passe un surmoulage de cable generique <= 12,5 x 6,8
-    usb_opening_open_top=True,    # ouverture ouverte jusqu'au plan de joint : joint, jupe et anneau piezo coupes localement
+    usb_opening_open_top=False,   # ouverture ouverte jusqu'au plan de joint : joint, jupe et anneau piezo coupes localement
     sd_protrusion=3.0,            # depassement de la carte microSD (A MESURER)
     sd_gap=0.5,
     # le bout USB du boitier est plat sur toute la hauteur : il est cale sur le plus long des deux
