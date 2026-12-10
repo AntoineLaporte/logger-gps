@@ -77,6 +77,7 @@ PARAMS = dict(
     clip_lead_in_angle=35.0,      # face d'entree, degres depuis l'horizontale (plus grand = fermeture plus douce, crochet plus haut)
     clip_release_angle=20.0,      # face de retenue, degres depuis l'horizontale (plus grand = s'ouvre plus facilement)
     clip_recess_gap=0.1,
+    clip_seat_tolerance=0.2,      # encoche plus haute : le crochet s'accroche meme si le joint TPU ne s'ecrase pas a fond
     # --- encoche de levier (ouverture a l'ongle ou au mediator), cote oppose a l'USB ---
     pry_notch_x=12.0, pry_notch_width=10.0,
     pry_notch_lid_depth=0.6, pry_notch_lid_height=0.38,   # limites : bourrelet TPU de la levre (z +0,4, a 0,5 de la face)
@@ -474,7 +475,7 @@ def build_enclosure(geo, p):
     for spec in clip_specs:
         depth = p['clip_hook_depth'] - p['skirt_gap'] + p['clip_recess_gap']
         z_r0 = spec['z0'] - p['clip_recess_gap']
-        z_r1 = min(spec['z1'] + 0.05, z_anchor_bottom - 0.02)
+        z_r1 = min(spec['z1'] + 0.05 + p['clip_seat_tolerance'], z_anchor_bottom - 0.02)
         half = p['clip_hook_length'] / 2 + 0.3
         if spec['axis'] == 'y':          # cote gauche / droit : crochet vers -x / +x
             u0, u1 = sorted((spec['wall_face'] - spec['sign'] * 0.01, spec['wall_face'] + spec['sign'] * depth))
