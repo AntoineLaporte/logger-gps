@@ -36,6 +36,7 @@ PARAMS = dict(
     board_width=44.0, board_length=47.0, board_thickness=0.8,
     height_below_board=6.55,      # shield + fiche JST sous la carte
     gap_below_board=0.3,
+    gps_height=6.0,               # hauteur reelle du GPS (reference de collision)
     height_above_board=8.2,       # GPS BE-220 (6,0) + 2,2 : cadre ferme autour de l'ouverture USB, jupe au-dessus du surmoulage
     gap_above_board=0.4,
     board_to_wall_gap=0.3,
@@ -68,11 +69,11 @@ PARAMS = dict(
     # Chaque clip est un troncon HORIZONTAL de la jupe, detache du couvercle par une fente et tenu a
     # ses deux bouts. Il flechit dans le plan des couches (couvercle imprime a plat, a l'envers) :
     # les filaments travaillent en longueur, pas les liaisons entre couches.
-    skirt_thickness=0.9, skirt_gap=0.15, skirt_height=2.1,   # 0,9 = 2 lignes de 0,45   # bas de jupe a z 4,3 (TinyS3 : 4,2)
-    clip_positions=(('right', 13.0), ('right', 35.0), ('left', 36.0), ('usb', 14.0), ('far', 30.0)),  # cote (left/right/usb/far), position le long du cote
-    clip_beam_length=18.0, clip_slot=0.3,
-    clip_beam_thickness=1.2,      # poutre epaissie vers l'interieur (jupe : 0,9) : ~2,4x plus raide, ~2,7 % de deformation
-    clip_hook_length=5.0, clip_hook_depth=0.9,    # engagement dans la paroi = 0,9 - skirt_gap = 0,75
+    skirt_thickness=1.1, skirt_gap=0.15, skirt_height=3.5,   # jupe plus epaisse et plus basse : bas a z 5,1 (TinyS3 4,2, GPS 6,0 a x>=1)
+    clip_positions=(('right', 12.5), ('right', 35.5), ('left', 36.5), ('usb', 14.0), ('far', 19.0, 1.1)),  # cote, position, [epaisseur de poutre : 1,1 au-dessus du GPS]
+    clip_beam_length=20.0, clip_slot=0.3,
+    clip_beam_thickness=1.3,      # poutre epaissie vers l'interieur ; deformation ~3,3 % (PETG : limite 4-5 %)
+    clip_hook_length=7.0, clip_hook_depth=1.0,    # engagement dans la paroi = 1,0 - skirt_gap = 0,85
     clip_lead_in_angle=35.0,      # face d'entree, degres depuis l'horizontale (plus grand = fermeture plus douce, crochet plus haut)
     clip_release_angle=20.0,      # face de retenue, degres depuis l'horizontale (plus grand = s'ouvre plus facilement)
     clip_recess_gap=0.1,
@@ -551,11 +552,16 @@ def build_enclosure(geo, p):
     button_x, button_y = p['button_x'], p['button_y']
     skirt = geo.difference(skirt, [geo.cylinder(button_x, button_y, z_split - p['skirt_height'] - 1.0, z_split + 0.2,
                                                  p['button_flex_diameter'] + 1.0)], 'skirt / button')
+    # jupe degagee au bout USB : surmoulage du cable et crans du bouchon
+    usb_nw = p['usb_opening_width'] / 2 + max(0.0, p['cap_barb'] - p['cap_interference']) + 0.3
+    skirt = geo.difference(skirt, [geo.box(p['usb_center_x'] - usb_nw, inner_y1 - 3.0, z_split - p['skirt_height'] - 0.1,
+                                           p['usb_center_x'] + usb_nw, inner_y1 + 0.5,
+                                           p['usb_center_z'] + p['usb_opening_height'] / 2 + 0.2)], 'skirt / usb')
     # clips : fente sous chaque poutre (la poutre ne tient plus qu'a ses deux bouts) + crochet
     clip_slots, clip_hooks, beam_stiffeners = [], [], []
-    beam_t = max(p['clip_beam_thickness'], p['skirt_thickness'])
     z_beam0 = z_split - p['skirt_height']
     for spec in clip_specs:
+        beam_t = max(spec['beam_t'] or p['clip_beam_thickness'], p['skirt_thickness'])
         L = p['clip_beam_length']
         zs0 = z_split - p['clip_slot']
         sgn = spec['sign']
@@ -721,7 +727,7 @@ def build_enclosure(geo, p):
     z_board = -p['board_thickness']
     reference = [
         geo.box(0, 0, z_board, board_w, board_l, 0),                                         # carte support
-        geo.box(1, 1, 0, 21, 23, p['height_above_board']),                                   # GPS
+        geo.box(1, 1, 0, 21, 23, p['gps_height']),                                   # GPS
         geo.box(25.2, 10.7, 0, 42.98, board_l, 4.2),                                         # TinyS3[D]
         geo.box(30.5, board_l - 0.1, 1.0, 37.7, board_l + p['usb_protrusion'], 4.2),         # prise USB-C
         geo.box(0.6, 27.5, 0, 24.6, 46.5, 2.0),                                              # Fermion
@@ -746,7 +752,8 @@ def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
     z0 = z_split - p['skirt_height']
     z1 = z0 + lead_h + flat_h + release_h
     specs = []
-    for side, center in p['clip_positions']:
+    for entry in p['clip_positions']:
+        side, center = entry[0], entry[1]
         if side == 'left':
             axis, sign, wall_face = 'y', -1.0, inner_x0
         elif side == 'right':
@@ -760,7 +767,7 @@ def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
         profile = [(u - sign * 0.05, z0), (u, z0), (u + sign * d, z0 + lead_h), (u + sign * d, z0 + lead_h + flat_h),
                    (u, z1), (u - sign * 0.05, z1)]
         specs.append(dict(axis=axis, sign=sign, center=center, wall_face=wall_face, beam_face=beam_face,
-                          hook_profile=profile, z0=z0, z1=z1))
+                          hook_profile=profile, z0=z0, z1=z1, beam_t=entry[2] if len(entry) > 2 else None))
     return specs
 
 
