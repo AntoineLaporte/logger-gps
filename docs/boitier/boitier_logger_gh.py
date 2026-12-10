@@ -90,7 +90,7 @@ PARAMS = dict(
     button_flange_diameter=17.0,  # collerette TPU (<= 17 : au-dela elle mord sur l'ancrage du joint)
     button_flange_inner_diameter=13.0,
     button_flange_thickness=0.4,
-    switch_height=1.5, plunger_gap=0.2,
+    switch_height=1.5, plunger_gap=0.0,   # poussoir au contact du bouton (0,2 = course morte trop grande a l'usage)
     button_bump_diameter=4.0, button_bump_height=0.0,   # relief de reperage : 0 = aucun (il demanderait des supports)
     # poussoir PETG verrouille dans la membrane : tete O8 prise entre la membrane et une bague TPU
     plunger_diameter=5.0,
