@@ -70,6 +70,7 @@ PARAMS = dict(
     # ses deux bouts. Il flechit dans le plan des couches (couvercle imprime a plat, a l'envers) :
     # les filaments travaillent en longueur, pas les liaisons entre couches.
     skirt_thickness=1.1, skirt_gap=0.15, skirt_height=3.5,   # jupe plus epaisse et plus basse : bas a z 5,1 (TinyS3 4,2, GPS 6,0 a x>=1)
+    skirt_gusset_width=3.5, skirt_gusset_height=2.4,   # pied de jupe en biseau cote interieur (hors poutres de clips) ; 2,4 : reste au-dessus du GPS
     clip_positions=(('right', 12.5), ('right', 35.5), ('left', 36.5), ('usb', 14.0), ('far', 19.0, 1.1)),  # cote, position, [epaisseur de poutre : 1,1 au-dessus du GPS]
     clip_beam_length=20.0, clip_slot=0.3,
     clip_beam_thickness=1.3,      # poutre epaissie vers l'interieur ; deformation ~3,3 % (PETG : limite 4-5 %)
@@ -581,6 +582,35 @@ def build_enclosure(geo, p):
         clip_hooks.append(geo.prism(spec['hook_profile'], spec['axis'],
                                     spec['center'] - p['clip_hook_length'] / 2, spec['center'] + p['clip_hook_length'] / 2))
     skirt = geo.difference(geo.union([skirt] + beam_stiffeners, 'clip stiffeners'), clip_slots, 'clip slots')
+    # pied de jupe : biseau triangulaire contre le couvercle (surface de liaison x4), sauf sur les poutres
+    gw, gh = p['skirt_gusset_width'], p['skirt_gusset_height']
+    if gw > 0 and gh > 0:
+        f_in = p['skirt_gap'] + p['skirt_thickness'] - 0.01          # face interieure de la jupe (recouvrement)
+        zg0, zg1 = z_split - gh, z_split + 0.01
+        xl, xr = inner_x0 + f_in, inner_x1 - f_in
+        yf, yu = inner_y0 + f_in, inner_y1 - f_in
+        m = 1.5                                                     # hors des coins
+        gussets = [
+            geo.prism([(xl, zg0), (xl, zg1), (xl + gw, zg1)], 'y', yf + m, yu - m),
+            geo.prism([(xr, zg0), (xr, zg1), (xr - gw, zg1)], 'y', yf + m, yu - m),
+            geo.prism([(yf, zg0), (yf, zg1), (yf + gw, zg1)], 'x', xl + m, xr - m),
+            geo.prism([(yu, zg0), (yu, zg1), (yu - gw, zg1)], 'x', xl + m, xr - m),
+        ]
+        side_cuts = {'left': [], 'right': [], 'far': [], 'usb': []}
+        for entry, spec in zip(p['clip_positions'], clip_specs):
+            L = p['clip_beam_length'] + 1.0
+            c = spec['center']
+            if entry[0] in ('left', 'right'):
+                side_cuts[entry[0]].append(geo.box(inner_x0 - 1, c - L / 2, zg0 - 0.1, inner_x1 + 1, c + L / 2, zg1 + 0.1))
+            else:
+                side_cuts[entry[0]].append(geo.box(c - L / 2, inner_y0 - 1, zg0 - 0.1, c + L / 2, inner_y1 + 1, zg1 + 0.1))
+        common = [geo.cylinder(button_x, button_y, zg0 - 0.1, zg1 + 0.1, p['button_flex_diameter'] + 1.0),
+                  geo.box(p['usb_center_x'] - usb_nw, inner_y1 - 6.0, zg0 - 0.1,
+                          p['usb_center_x'] + usb_nw, inner_y1 + 0.5, zg1 + 0.1)]
+        for g, side in zip(gussets, ('left', 'right', 'far', 'usb')):
+            g = geo.difference(g, side_cuts[side] + common, 'skirt gusset')
+            if g is not None:
+                skirt = geo.union([skirt, g], 'skirt gusset')
     # encoche de levier, cote couvercle (bord inferieur exterieur)
     pry_notch_lid = geo.box(notch_x0, outer_face_far - 1.0, z_split - 0.1,
                             notch_x1, outer_face_far + p['pry_notch_lid_depth'], z_split + p['pry_notch_lid_height'])
