@@ -78,6 +78,7 @@ PARAMS = dict(
     clip_lead_in_angle=35.0,      # face d'entree, degres depuis l'horizontale (plus grand = fermeture plus douce, crochet plus haut)
     clip_release_angle=20.0,      # face de retenue, degres depuis l'horizontale (plus grand = s'ouvre plus facilement)
     clip_recess_gap=0.1,
+    base_entry_chamfer=0.4,       # chanfrein d'entree de la jupe sur l'arete interieure du haut de la coque
     clip_seat_tolerance=0.3,      # encoche plus haute : le crochet s'accroche meme si le joint TPU ne s'ecrase pas a fond
     # --- encoche de levier (ouverture a l'ongle ou au mediator), cote oppose a l'USB ---
     pry_notch_x=12.0, pry_notch_width=10.0,
@@ -87,11 +88,11 @@ PARAMS = dict(
     button_x=34.8, button_y=7.6,
     # membrane TPU prisonniere : face visible O15 entouree d'une levre PETG, collerette TPU O17
     # prise en sandwich entre cette levre (dessus) et le PETG du couvercle (dessous)
-    button_flex_diameter=15.0,    # face TPU visible = zone qui flechit
+    button_flex_diameter=13.0,    # face TPU visible = zone qui flechit (13 : bord a y 1,1, la jupe reste continue dessous)
     button_tpu_thickness=0.6,     # epaisseur de la membrane
     button_lip_thickness=0.4,     # levre PETG au-dessus de la collerette TPU
-    button_flange_diameter=17.0,  # collerette TPU (<= 17 : au-dela elle mord sur l'ancrage du joint)
-    button_flange_inner_diameter=13.0,
+    button_flange_diameter=15.0,  # collerette TPU (<= 17 : au-dela elle mord sur l'ancrage du joint)
+    button_flange_inner_diameter=11.0,
     button_flange_thickness=0.4,
     switch_height=1.5, plunger_gap=0.0,   # poussoir au contact du bouton (0,2 = course morte trop grande a l'usage)
     button_bump_diameter=4.0, button_bump_height=0.0,   # relief de reperage : 0 = aucun (il demanderait des supports)
@@ -441,6 +442,12 @@ def build_enclosure(geo, p):
     base = geo.rounded_loft(inner_x0 - wall, inner_y0 - wall, inner_x1 + wall, outer_face_usb, inner_radius + wall,
                             [(z_floor_outer, chamfer_b), (z_floor_outer + chamfer_b, 0.0), (z_split, 0.0)])
     cavity = geo.rounded_box(inner_x0, inner_y0, inner_x1, inner_y1, inner_radius, z_floor_inner, z_split + 1.0)
+    # chanfrein d'entree 45 deg sur l'arete interieure du haut de la coque (guide la jupe, pas de bavure)
+    ce = p['base_entry_chamfer']
+    if ce > 0:
+        cavity = geo.union([cavity, geo.rounded_loft(inner_x0, inner_y0, inner_x1, inner_y1, inner_radius,
+                                                     [(z_split - ce - 0.01, 0.01), (z_split + 0.01, -ce - 0.01)])],
+                           'entry chamfer')
 
     usb_x, usb_z = p['usb_center_x'], p['usb_center_z']
     open_w, open_h = p['usb_opening_width'], p['usb_opening_height']
@@ -550,10 +557,8 @@ def build_enclosure(geo, p):
     skirt_in = -p['skirt_gap'] - p['skirt_thickness']
     skirt_out = -p['skirt_gap']
     skirt = wall_band(skirt_in, skirt_out, z_split - p['skirt_height'], z_split + 0.01)
-    # pas de jupe sous la membrane du bouton (elle la rigidifierait)
+    # jupe continue sous le bouton (la zone souple, O 13, s'arrete avant la face interieure de la jupe)
     button_x, button_y = p['button_x'], p['button_y']
-    skirt = geo.difference(skirt, [geo.cylinder(button_x, button_y, z_split - p['skirt_height'] - 1.0, z_split + 0.2,
-                                                 p['button_flex_diameter'] + 1.0)], 'skirt / button')
     # jupe degagee au bout USB : surmoulage du cable et crans du bouchon
     usb_nw = p['usb_opening_width'] / 2 + max(0.0, p['cap_barb'] - p['cap_interference']) + 0.3
     skirt = geo.difference(skirt, [geo.box(p['usb_center_x'] - usb_nw, inner_y1 - 3.0, z_split - p['skirt_height'] - 0.1,
