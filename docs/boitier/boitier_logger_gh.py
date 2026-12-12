@@ -13,7 +13,7 @@ GRASSHOPPER
   parametre de PARAMS ci-dessous (ex. "wall_thickness", "lip_interference") et branche-y un slider.
   Une entree non branchee garde la valeur par defaut.
   Sorties a creer sur le composant :
-      PETG_base, TPU_base, PETG_lid, TPU_lid, CLEAR, TPU_parts, REF, log
+      PETG_base, TPU_base, PETG_lid, TPU_lid, CLEAR, TPU_parts, PETG_parts, REF, log
 
 REPERE
   Origine = coin haut-gauche de la carte support vu de dessus (comme sur la fiche) ;
@@ -40,6 +40,17 @@ PARAMS = dict(
     height_above_board=8.2,       # GPS BE-220 (6,0) + 2,2 : cadre ferme autour de l'ouverture USB, jupe au-dessus du surmoulage
     gap_above_board=0.4,
     board_to_wall_gap=0.3,
+    # nervures d'ecrasement (demi-cylindres verticaux) au niveau de la carte : saillie depuis la paroi
+    crush_rib_long=0.4,           # bords longs (gauche/droite) : 0,1 de serrage par cote
+    crush_rib_short=0.2,          # bord oppose a l'USB : 0,1 de jeu, rattrape par les butees cote USB
+    crush_rib_radius=0.6,
+    crush_rib_y=(8.0, 38.0), crush_rib_x=(8.0, 36.0),
+    usb_stop_x=(4.0, 15.0), usb_stop_width=1.6, usb_stop_interference=0.1,   # butees cote USB (bord de carte)
+    # fourreau de la prise USB-C (piece PETG separee) : epouse la partie qui depasse de la carte,
+    # appuye sur le fond, sur la paroi cote USB, sur la paroi droite et sous le couvercle
+    usb_sleeve=True,
+    usb_shell_width=9.0, usb_shell_height=3.3, usb_sleeve_fit=0.1,   # boitier metal de la prise (a mesurer)
+    usb_sleeve_plate=0.9,         # epaisseur devant le bord de carte (le surmoulage du cable s'arrete a 0,3 de la prise)
     # --- parois ---
     wall_thickness=2.8,           # 2,8 : joint TPU + encoche de levier sans entamer le joint
     floor_thickness=1.6,
@@ -117,9 +128,12 @@ PARAMS = dict(
     ledge_width=0.9,
     # murets d'appui : descendent du couvercle (accoles a la jupe) jusqu'a pin_gap au-dessus de la carte
     # (x, y du centre, direction de la longueur 'x' ou 'y')
-    pin_positions=((0.35, 0.35, 'x'), (43.6, 0.4, 'x'), (43.6, 24.0, 'y'), (0.35, 25.3, 'y')),
+    pin_positions=((0.35, 0.35, 'x'), (43.6, 0.4, 'x'), (43.6, 24.0, 'y'), (0.35, 25.3, 'y'),
+                   (43.6, 45.5, 'y'), (34.3, 0.4, 'x')),   # + coin TinyS3 cote USB, bord oppose (entre GPS et bouton)
+    pin_tip_height=0.8,           # bout TPU des murets
+    pin_preload=0.2,              # ecrasement du bout TPU sur la carte (maintien vertical sans jeu)
     pin_length=2.5, pin_width=1.0,   # 1,0 : le muret a droite passe a 0,1 mm de la TinyS3
-    pin_gap=0.1,
+    pin_gap=0.1,                  # (sans bout TPU)
     # --- bouchon USB (piece plate) ---
     cap_interference=-0.1,        # serrage du bouchon dans l'ouverture (par cote ; negatif = jeu)
     cap_flange_clearance=0.1,     # jeu supplementaire collerette/languette/laniere dans la poche (bouchon seul)
@@ -532,6 +546,26 @@ def build_enclosure(geo, p):
     ]
     for (post_x, post_y) in p['post_positions']:
         supports.append(geo.cylinder(post_x, post_y, z_floor_inner - 0.1, z_board_bottom, p['post_diameter']))
+    # nervures d'ecrasement : demi-cylindres sur les parois, chanfrein d'entree en haut
+    rr = p['crush_rib_radius']
+    zr0, zr1 = z_board_bottom - 0.6, 0.8
+    def crush_rib(cx, cy, h):
+        return [geo.cylinder(cx, cy, zr0, zr1 - 0.5 + 0.01, 2 * rr),
+                geo.cone(cx, cy, zr1 - 0.5, zr1, 2 * rr, max(0.1, 2 * (rr - h)))]
+    for ry in p['crush_rib_y']:
+        supports += crush_rib(inner_x0 + p['crush_rib_long'] - rr, ry, p['crush_rib_long'])
+        supports += crush_rib(inner_x1 - p['crush_rib_long'] + rr, ry, p['crush_rib_long'])
+    for rx in p['crush_rib_x']:
+        supports += crush_rib(rx, inner_y0 + p['crush_rib_short'] - rr, p['crush_rib_short'])
+    # butees cote USB : du fond jusqu'au-dessus de la carte, contre le bord de carte (chanfrein d'entree)
+    y_stop = board_l - p['usb_stop_interference']
+    for sx in p['usb_stop_x']:
+        hw = p['usb_stop_width'] / 2
+        supports.append(geo.prism([(y_stop, z_floor_inner - 0.1), (y_stop, 0.0), (y_stop + 0.5, 0.5),
+                                   (inner_y1 + 0.2, 0.5), (inner_y1 + 0.2, z_floor_inner - 0.1)], 'x', sx - hw, sx + hw))
+    if p['usb_sleeve']:
+        # appui lateral du fourreau (cote gauche), sous la tete de la goupille du bouchon
+        supports.append(geo.box(24.05, board_l + 0.3, z_floor_inner - 0.1, 24.65, inner_y1 + 0.2, -1.0))
 
     boss_d = p['vent_bore_diameter'] + 2 * p['vent_boss_wall']
     vent_boss_bottom = geo.difference(
@@ -610,6 +644,7 @@ def build_enclosure(geo, p):
             else:
                 side_cuts[entry[0]].append(geo.box(c - L / 2, inner_y0 - 1, zg0 - 0.1, c + L / 2, inner_y1 + 1, zg1 + 0.1))
         common = [geo.cylinder(button_x, button_y, zg0 - 0.1, zg1 + 0.1, p['button_flex_diameter'] + 1.0),
+                  geo.box(24.4, board_l - 1.0, zg0 - 0.1, inner_x1 + 1, inner_y1 + 0.5, zg1 + 0.1),   # fourreau USB
                   geo.box(p['usb_center_x'] - usb_nw, inner_y1 - 6.0, zg0 - 0.1,
                           p['usb_center_x'] + usb_nw, inner_y1 + 0.5, zg1 + 0.1)]
         for g, side in zip(gussets, ('left', 'right', 'far', 'usb')):
@@ -675,7 +710,7 @@ def build_enclosure(geo, p):
                       p['piezo_diameter'] - 2 * p['piezo_ring_width'])],
         'piezo ring')
     piezo_sound_hole = geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - 0.1, z_top + 0.1, p['piezo_hole_diameter'])
-    hold_down_pins = []
+    hold_down_pins, pin_tips = [], []
     for pin in p['pin_positions']:
         pin_x, pin_y = pin[0], pin[1]
         along = pin[2] if len(pin) > 2 else 'x'
@@ -685,7 +720,10 @@ def build_enclosure(geo, p):
         sg = p['skirt_gap']
         x0, x1 = max(pin_x - hl, inner_x0 + sg), min(pin_x + hl, inner_x1 - sg)
         y0, y1 = max(pin_y - hw, inner_y0 + sg), min(pin_y + hw, inner_y1 - sg)
-        hold_down_pins.append(geo.box(x0, y0, p['pin_gap'], x1, y1, z_split + 0.1))
+        z_tip = p['pin_tip_height'] - p['pin_preload'] if p['pin_tip_height'] > 0 else p['pin_gap']
+        hold_down_pins.append(geo.box(x0, y0, z_tip, x1, y1, z_split + 0.1))
+        if p['pin_tip_height'] > 0:
+            pin_tips.append(geo.box(x0, y0, -p['pin_preload'], x1, y1, z_tip))
 
     lid = geo.union([lid, skirt, vent_boss_top, piezo_ring] + clip_hooks + hold_down_pins, 'lid')
     if open_top:
@@ -697,7 +735,7 @@ def build_enclosure(geo, p):
     lip_tpu = geo.union([lip, lip_neck, lip_anchor], 'lip')
     if open_top:
         lip_tpu = geo.difference(lip_tpu, [usb_lid_cut], 'lip usb cut')
-    tpu_lid = [lip_tpu,
+    tpu_lid = pin_tips + [lip_tpu,
                geo.union([button_face, button_flange, button_bump, retainer_ring], 'button')]
     led_window = geo.cylinder(p['led_window_x'], p['led_window_y'], z_split, z_top, p['led_window_diameter'] - 0.05)
 
@@ -759,6 +797,26 @@ def build_enclosure(geo, p):
     usb_cap = geo.difference(usb_cap, [cap_hollow, anchor_bore], 'usb cap')
     tpu_parts = vent_rings + [usb_cap]
 
+    # ======================= FOURREAU DE LA PRISE USB (PETG) =======================
+    petg_parts = []
+    if p['usb_sleeve']:
+        ux, uz = p['usb_center_x'], p['usb_center_z']
+        y_s0 = board_l + 0.05                                    # contre le bord de carte
+        y_s1 = y_s0 + p['usb_sleeve_plate']
+        hw_ = p['usb_shell_width'] / 2 + p['usb_sleeve_fit']
+        hh_ = p['usb_shell_height'] / 2 + p['usb_sleeve_fit']
+        z_low, z_high = z_floor_inner + 0.05, z_split - 0.05   # appuis sur le fond et sous le couvercle
+        z_mid = z_split - p['skirt_height'] - 0.1                # sous la jupe
+        y_skirt_in = inner_y1 - p['skirt_gap'] - p['skirt_thickness']
+        plate = geo.difference(geo.box(24.7, y_s0, z_board_bottom, 42.9, y_s1, 6.0),
+                               [geo.box(ux - hw_, y_s0 - 0.1, uz - hh_, ux + hw_, y_s1 + 0.1, uz + hh_)], 'sleeve hole')
+        sleeve = geo.union([plate,
+                            geo.box(24.7, y_s0, z_low, 26.9, inner_y1 - 0.1, z_mid),     # pilier gauche bas (contre la paroi USB)
+                            geo.box(24.7, y_s0, z_mid - 0.01, 26.9, y_skirt_in - 0.1, z_high),        # pilier gauche haut
+                            geo.box(41.5, y_s0, z_low, inner_x1 - 0.15, inner_y1 - 0.15, z_mid),   # pilier droit bas (parois USB et droite)
+                            geo.box(41.5, y_s0, z_mid - 0.01, 42.9, y_skirt_in - 0.1, z_high)], 'usb sleeve')
+        petg_parts.append(sleeve)
+
     # ======================= REFERENCE : carte et modules =======================
     z_board = -p['board_thickness']
     reference = [
@@ -775,7 +833,7 @@ def build_enclosure(geo, p):
 
     outer_size = (inner_x1 - inner_x0 + 2 * wall, outer_face_usb - inner_y0 + wall, z_top - z_floor_outer, usb_recess)
     return dict(PETG_base=[base], TPU_base=[tpu_base], PETG_lid=[lid, plunger], TPU_lid=tpu_lid,
-                CLEAR=[led_window], TPU_parts=tpu_parts, REF=reference, outer_size=outer_size)
+                CLEAR=[led_window], TPU_parts=tpu_parts, PETG_parts=petg_parts, REF=reference, outer_size=outer_size)
 
 
 def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
@@ -862,7 +920,7 @@ def run_in_rhino(namespace):
     return result, report
 
 
-OUTPUT_GROUPS = ['PETG_base', 'TPU_base', 'PETG_lid', 'TPU_lid', 'CLEAR', 'TPU_parts', 'REF']
+OUTPUT_GROUPS = ['PETG_base', 'TPU_base', 'PETG_lid', 'TPU_lid', 'CLEAR', 'TPU_parts', 'PETG_parts', 'REF']
 
 if __name__ == '__main__' or 'ghenv' in globals():
     try:
@@ -879,13 +937,14 @@ if __name__ == '__main__' or 'ghenv' in globals():
             TPU_lid = flatten(enclosure['TPU_lid'])
             CLEAR = flatten(enclosure['CLEAR'])
             TPU_parts = flatten(enclosure['TPU_parts'])
+            PETG_parts = flatten(enclosure['PETG_parts'])
             REF = flatten(enclosure['REF'])
             log = '\n'.join(report)
         else:
             import System.Drawing as SD
             doc = Rhino.RhinoDoc.ActiveDoc
             layer_colors = dict(PETG_base=(70, 110, 160), TPU_base=(230, 120, 40), PETG_lid=(120, 160, 210),
-                                TPU_lid=(240, 150, 60), CLEAR=(200, 230, 255), TPU_parts=(250, 180, 90), REF=(60, 140, 80))
+                                TPU_lid=(240, 150, 60), CLEAR=(200, 230, 255), TPU_parts=(250, 180, 90), PETG_parts=(150, 170, 200), REF=(60, 140, 80))
             parent_index = doc.Layers.FindByFullPath('LOGGER', -1)
             if parent_index < 0:
                 parent_index = doc.Layers.Add('LOGGER', SD.Color.Black)
