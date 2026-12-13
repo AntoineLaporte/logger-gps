@@ -50,6 +50,7 @@ PARAMS = dict(
     # appuye sur le fond, sur la paroi cote USB, sur la paroi droite et sous le couvercle
     usb_sleeve=True,
     usb_shell_width=9.0, usb_shell_height=3.3, usb_sleeve_fit=0.1,   # boitier metal de la prise (a mesurer)
+    usb_sleeve_lip=0.4,           # levres haute/basse du fourreau, au ras du cadre de l'ouverture
     usb_sleeve_plate=0.9,         # epaisseur devant le bord de carte (le surmoulage du cable s'arrete a 0,3 de la prise)
     # --- parois ---
     wall_thickness=2.8,           # 2,8 : joint TPU + encoche de levier sans entamer le joint
@@ -142,6 +143,7 @@ PARAMS = dict(
     cap_shell=1.2,                # epaisseur des parois du bouchon creux
     cap_solid_depth=2.0,          # bouchon plein sur 2 mm depuis la face (liaison solide avec la collerette)
     cap_inner_length=1.4,         # depassement du bouchon au-dela de la face interieure de la paroi
+    cap_bottom_barb=False,        # pas de cran dessous : place pour la levre basse du fourreau USB
     cap_barb=0.4,                 # saillie des crans
     cap_inner_top_z=5.6,          # haut de la partie interieure (jupe du couvercle coupee au droit de l'ouverture)
     cap_flange_margin=0.9,        # debord de la collerette autour de l'ouverture
@@ -597,7 +599,7 @@ def build_enclosure(geo, p):
     usb_nw = p['usb_opening_width'] / 2 + max(0.0, p['cap_barb'] - p['cap_interference']) + 0.3
     skirt = geo.difference(skirt, [geo.box(p['usb_center_x'] - usb_nw, inner_y1 - 3.0, z_split - p['skirt_height'] - 0.1,
                                            p['usb_center_x'] + usb_nw, inner_y1 + 0.5,
-                                           p['usb_center_z'] + p['usb_opening_height'] / 2 + 0.2)], 'skirt / usb')
+                                           p['usb_center_z'] + p['usb_opening_height'] / 2 + 0.5)], 'skirt / usb')
     # clips : fente sous chaque poutre (la poutre ne tient plus qu'a ses deux bouts) + crochet
     clip_slots, clip_hooks, beam_stiffeners = [], [], []
     z_beam0 = z_split - p['skirt_height']
@@ -787,9 +789,10 @@ def build_enclosure(geo, p):
                   'z', zb + 0.01, zt_in - 0.01),
         geo.prism([(xr - 0.3, y_face + 0.01), (xr + b, y_face - b), (xr + b, y_face - b - 0.05), (xr - 0.3, y_tip + 0.01)],
                   'z', zb + 0.01, zt_in - 0.01),
-        geo.prism([(y_face + 0.01, zb + 0.3), (y_face - b, zb - b), (y_face - b - 0.05, zb - b), (y_tip + 0.01, zb + 0.3)],
-                  'x', xl + 0.01, xr - 0.01),
     ]
+    if p['cap_bottom_barb']:
+        barbs.append(geo.prism([(y_face + 0.01, zb + 0.3), (y_face - b, zb - b), (y_face - b - 0.05, zb - b), (y_tip + 0.01, zb + 0.3)],
+                               'x', xl + 0.01, xr - 0.01))
     sh = p['cap_shell']
     cap_hollow = geo.box(xl + sh, y_tip - 0.1, zb + sh, xr - sh, outer_face_usb - p['cap_solid_depth'], zt_in - sh)
     anchor_bore = geo.cylinder_y(anchor_x, anchor_z, inner_y1 - 5, outer_face_usb - p['cap_solid_depth'], p['anchor_bore_diameter'])
@@ -808,13 +811,19 @@ def build_enclosure(geo, p):
         z_low, z_high = z_floor_inner + 0.05, z_split - 0.05   # appuis sur le fond et sous le couvercle
         z_mid = z_split - p['skirt_height'] - 0.1                # sous la jupe
         y_skirt_in = inner_y1 - p['skirt_gap'] - p['skirt_thickness']
-        plate = geo.difference(geo.box(24.7, y_s0, z_board_bottom, 42.9, y_s1, 6.0),
+        z_ob = uz - p['usb_opening_height'] / 2                  # bas de l'ouverture
+        z_ot = uz + p['usb_opening_height'] / 2                  # haut de l'ouverture
+        lt = p['usb_sleeve_lip']
+        plate = geo.difference(geo.box(24.7, y_s0, z_ob - lt, 42.9, y_s1, z_ot + lt),
                                [geo.box(ux - hw_, y_s0 - 0.1, uz - hh_, ux + hw_, y_s1 + 0.1, uz + hh_)], 'sleeve hole')
         sleeve = geo.union([plate,
                             geo.box(24.7, y_s0, z_low, 26.9, inner_y1 - 0.1, z_mid),     # pilier gauche bas (contre la paroi USB)
                             geo.box(24.7, y_s0, z_mid - 0.01, 26.9, y_skirt_in - 0.1, z_high),        # pilier gauche haut
                             geo.box(41.5, y_s0, z_low, inner_x1 - 0.15, inner_y1 - 0.15, z_mid),   # pilier droit bas (parois USB et droite)
-                            geo.box(41.5, y_s0, z_mid - 0.01, 42.9, y_skirt_in - 0.1, z_high)], 'usb sleeve')
+                            geo.box(41.5, y_s0, z_mid - 0.01, 42.9, y_skirt_in - 0.1, z_high),
+                            # levres haute et basse, au ras du cadre de l'ouverture : tunnel ferme vu de l'exterieur
+                            geo.box(26.85, y_s1 - 0.01, z_ot, 41.3, inner_y1 - 0.1, z_ot + lt),
+                            geo.box(26.85, y_s1 - 0.01, z_ob - lt, 41.3, inner_y1 - 0.1, z_ob)], 'usb sleeve')
         petg_parts.append(sleeve)
 
     # ======================= REFERENCE : carte et modules =======================
