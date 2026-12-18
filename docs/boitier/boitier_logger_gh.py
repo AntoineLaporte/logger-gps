@@ -122,8 +122,12 @@ PARAMS = dict(
     led_x=34.38, led_y=30.08,                 # LED RGB de la TinyS3[D] (reference)
     led_window_x=34.38, led_window_y=28.0,    # fenetre decalee de 2 mm vers le bouton pour laisser la place au piezo
     led_window_diameter=10.0,
-    piezo_x=34.5, piezo_y=41.5, piezo_diameter=15.0,
-    piezo_ring_width=1.2, piezo_ring_height=1.0, piezo_hole_diameter=1.8,
+    piezo_x=34.5, piezo_y=40.5, piezo_diameter=15.0,   # y 40,5 : la bague de maintien reste a 0,25 de la jupe et du fourreau USB
+    piezo_ring_width=1.2, piezo_ring_height=1.0, piezo_hole_diameter=1.8,   # siege : appui sur le bord laiton, chambre de 1 mm
+    piezo_seat_outer_diameter=16.8,   # siege + collerette qui entoure le disque
+    piezo_disc_thickness=0.15,    # epaisseur du laiton au bord (a mesurer) = profondeur du logement du disque
+    piezo_retainer_thickness=0.6, # bague de maintien (PETG, piece separee) : collee ou soudee au fer par points
+    piezo_wire_slot=3.0, piezo_wire_angle=0.0,   # passage des fils dans la bague (0 deg = vers la paroi droite)
     # --- appuis de la carte ---
     post_diameter=2.5, post_positions=((2.2, 40.5), (22.6, 40.5)),
     ledge_width=0.9,
@@ -706,10 +710,14 @@ def build_enclosure(geo, p):
     vent_grid_top = vent_grid(geo, p, vent_x, vent_y, z_split, z_top)
 
     led_window_hole = geo.cylinder(p['led_window_x'], p['led_window_y'], z_split - 0.1, z_top + 0.1, p['led_window_diameter'])
+    pzx, pzy = p['piezo_x'], p['piezo_y']
+    z_seat = z_split - p['piezo_ring_height']                     # face d'appui du disque
+    z_collar = z_seat - p['piezo_disc_thickness']                 # bas de la collerette = dessus de la bague
+    piezo_inner_d = p['piezo_diameter'] - 2 * p['piezo_ring_width']
     piezo_ring = geo.difference(
-        geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - p['piezo_ring_height'], z_split + 0.1, p['piezo_diameter'] + 0.8),
-        [geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - p['piezo_ring_height'] - 0.1, z_split + 0.2,
-                      p['piezo_diameter'] - 2 * p['piezo_ring_width'])],
+        geo.cylinder(pzx, pzy, z_collar, z_split + 0.1, p['piezo_seat_outer_diameter']),
+        [geo.cylinder(pzx, pzy, z_collar - 0.1, z_split + 0.2, piezo_inner_d),
+         geo.cylinder(pzx, pzy, z_collar - 0.1, z_seat, p['piezo_diameter'] + 0.1)],   # logement du disque
         'piezo ring')
     piezo_sound_hole = geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - 0.1, z_top + 0.1, p['piezo_hole_diameter'])
     hold_down_pins, pin_tips = [], []
@@ -800,6 +808,20 @@ def build_enclosure(geo, p):
     usb_cap = geo.difference(usb_cap, [cap_hollow, anchor_bore], 'usb cap')
     tpu_parts = vent_rings + [usb_cap]
 
+    # ======================= BAGUE DE MAINTIEN DU PIEZO (PETG) =======================
+    import math as _m
+    a = _m.radians(p['piezo_wire_angle'])
+    r_out = p['piezo_seat_outer_diameter'] / 2 + 0.5
+    ws = p['piezo_wire_slot'] / 2
+    slot_pts = [(pzx - ws * _m.sin(a), pzy + ws * _m.cos(a)), (pzx + ws * _m.sin(a), pzy - ws * _m.cos(a)),
+                (pzx + ws * _m.sin(a) + r_out * _m.cos(a), pzy - ws * _m.cos(a) + r_out * _m.sin(a)),
+                (pzx - ws * _m.sin(a) + r_out * _m.cos(a), pzy + ws * _m.cos(a) + r_out * _m.sin(a))]
+    z_r0 = z_collar - p['piezo_retainer_thickness']
+    piezo_retainer = geo.difference(
+        geo.cylinder(pzx, pzy, z_r0, z_collar, p['piezo_seat_outer_diameter']),
+        [geo.cylinder(pzx, pzy, z_r0 - 0.1, z_collar + 0.1, piezo_inner_d),
+         geo.prism(slot_pts, 'z', z_r0 - 0.1, z_collar + 0.1)], 'piezo retainer')
+
     # ======================= FOURREAU DE LA PRISE USB (PETG) =======================
     petg_parts = []
     if p['usb_sleeve']:
@@ -825,6 +847,7 @@ def build_enclosure(geo, p):
                             geo.box(26.85, y_s1 - 0.01, z_ot, 41.3, inner_y1 - 0.1, z_ot + lt),
                             geo.box(26.85, y_s1 - 0.01, z_ob - lt, 41.3, inner_y1 - 0.1, z_ob)], 'usb sleeve')
         petg_parts.append(sleeve)
+    petg_parts.append(piezo_retainer)
 
     # ======================= REFERENCE : carte et modules =======================
     z_board = -p['board_thickness']
