@@ -36,8 +36,8 @@ def build(path, objects):
 L=lambda f: trimesh.load(f)
 # couvercle : PETG=1, TPU=2, transparent=3 ; bague piezo PETG a cote
 cv=[('couvercle_PETG',L('couvercle_PETG.stl'),1),('couvercle_TPU',L('couvercle_TPU.stl'),2),('couvercle_TRANSPARENT',L('couvercle_TRANSPARENT.stl'),3)]
-bp=L('bague_piezo.stl'); bp.apply_translation(-bp.bounds[0])
-build('orca/couvercle_Orca.3mf',[('couvercle',cv,(128,128)),('bague_piezo',[('bague_piezo',bp,1)],(165,110))])
+bp=L('plaque_piezo.stl'); bp.apply_translation(-bp.bounds[0])
+build('orca/couvercle_Orca.3mf',[('couvercle',cv,(128,128)),('plaque_piezo',[('plaque_piezo',bp,1)],(165,110))])
 cq_=[('coque_PETG',L('coque_PETG.stl'),1),('coque_TPU',L('coque_TPU.stl'),2)]
 def z0(m): m=m.copy(); m.apply_translation(-m.bounds[0]); return m
 build('orca/coque_Orca.3mf',[('coque',cq_,(128,128)),('bouchon_USB',[('bouchon_USB',z0(L('bouchon_USB.stl')),2)],(165,100)),

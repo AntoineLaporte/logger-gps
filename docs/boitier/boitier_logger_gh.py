@@ -122,11 +122,15 @@ PARAMS = dict(
     led_x=34.38, led_y=30.08,                 # LED RGB de la TinyS3[D] (reference)
     led_window_x=34.38, led_window_y=28.0,    # fenetre decalee de 2 mm vers le bouton pour laisser la place au piezo
     led_window_diameter=10.0,
-    piezo_x=34.5, piezo_y=40.5, piezo_diameter=15.0,   # y 40,5 : la bague de maintien reste a 0,25 de la jupe et du fourreau USB
+    piezo_x=34.1, piezo_y=40.3, piezo_diameter=15.0,   # place pour la plaque carree entre fenetre LED, jupe et fourreau USB
     piezo_ring_width=1.2, piezo_ring_height=1.0, piezo_hole_diameter=1.8,   # siege : appui sur le bord laiton, chambre de 1 mm
-    piezo_seat_outer_diameter=16.8,   # siege + collerette qui entoure le disque
+    piezo_seat_outer_diameter=15.8,   # siege annulaire (le disque est centre par les 4 colonnes)
     piezo_disc_thickness=0.15,    # epaisseur du laiton au bord (a mesurer) = profondeur du logement du disque
-    piezo_retainer_thickness=0.6, # bague de maintien (PETG, piece separee) : collee ou soudee au fer par points
+    piezo_retainer_thickness=0.6, # plaque carree de maintien (PETG, piece separee)
+    piezo_plate_half=7.4,         # demi-cote de la plaque
+    piezo_column_radius=8.6, piezo_column_diameter=2.0,   # 4 colonnes aux coins (centrent le disque a 0,1 pres)
+    piezo_stake_diameter=1.0, piezo_stake_extra=0.3,      # tetons a ecraser au fer dans des trous fraises de la plaque
+    piezo_stake_hole=1.2, piezo_stake_countersink=2.0,
     piezo_wire_slot=3.0, piezo_wire_angle=0.0,   # passage des fils dans la bague (0 deg = vers la paroi droite)
     # --- appuis de la carte ---
     post_diameter=2.5, post_positions=((2.2, 40.5), (22.6, 40.5)),
@@ -715,10 +719,16 @@ def build_enclosure(geo, p):
     z_collar = z_seat - p['piezo_disc_thickness']                 # bas de la collerette = dessus de la bague
     piezo_inner_d = p['piezo_diameter'] - 2 * p['piezo_ring_width']
     piezo_ring = geo.difference(
-        geo.cylinder(pzx, pzy, z_collar, z_split + 0.1, p['piezo_seat_outer_diameter']),
-        [geo.cylinder(pzx, pzy, z_collar - 0.1, z_split + 0.2, piezo_inner_d),
-         geo.cylinder(pzx, pzy, z_collar - 0.1, z_seat, p['piezo_diameter'] + 0.1)],   # logement du disque
-        'piezo ring')
+        geo.cylinder(pzx, pzy, z_seat, z_split + 0.1, p['piezo_seat_outer_diameter']),
+        [geo.cylinder(pzx, pzy, z_seat - 0.1, z_split + 0.2, piezo_inner_d)], 'piezo ring')
+    # 4 colonnes aux coins de la plaque carree, avec teton a ecraser au fer
+    dco = p['piezo_column_radius'] / 2 ** 0.5
+    piezo_corners = [(pzx + sx * dco, pzy + sy * dco) for sx in (-1, 1) for sy in (-1, 1)]
+    z_stake0 = z_collar - p['piezo_retainer_thickness'] - p['piezo_stake_extra']
+    for (cx_, cy_) in piezo_corners:
+        piezo_ring = geo.union([piezo_ring,
+                                geo.cylinder(cx_, cy_, z_collar, z_split + 0.1, p['piezo_column_diameter']),
+                                geo.cylinder(cx_, cy_, z_stake0, z_collar + 0.01, p['piezo_stake_diameter'])], 'piezo column')
     piezo_sound_hole = geo.cylinder(p['piezo_x'], p['piezo_y'], z_split - 0.1, z_top + 0.1, p['piezo_hole_diameter'])
     hold_down_pins, pin_tips = [], []
     for pin in p['pin_positions']:
@@ -817,10 +827,15 @@ def build_enclosure(geo, p):
                 (pzx + ws * _m.sin(a) + r_out * _m.cos(a), pzy - ws * _m.cos(a) + r_out * _m.sin(a)),
                 (pzx - ws * _m.sin(a) + r_out * _m.cos(a), pzy + ws * _m.cos(a) + r_out * _m.sin(a))]
     z_r0 = z_collar - p['piezo_retainer_thickness']
-    piezo_retainer = geo.difference(
-        geo.cylinder(pzx, pzy, z_r0, z_collar, p['piezo_seat_outer_diameter']),
-        [geo.cylinder(pzx, pzy, z_r0 - 0.1, z_collar + 0.1, piezo_inner_d),
-         geo.prism(slot_pts, 'z', z_r0 - 0.1, z_collar + 0.1)], 'piezo retainer')
+    ph = p['piezo_plate_half']
+    plate_cuts = [geo.cylinder(pzx, pzy, z_r0 - 0.1, z_collar + 0.1, piezo_inner_d),
+                  geo.prism(slot_pts, 'z', z_r0 - 0.1, z_collar + 0.1)]
+    cs = (p['piezo_stake_countersink'] - p['piezo_stake_hole']) / 2       # fraisage a 45 deg cote dessous
+    for (cx_, cy_) in piezo_corners:
+        plate_cuts += [geo.cylinder(cx_, cy_, z_r0 - 0.1, z_collar + 0.1, p['piezo_stake_hole']),
+                       geo.cone(cx_, cy_, z_r0 - 0.01, z_r0 + cs, p['piezo_stake_countersink'] + 0.02, p['piezo_stake_hole'])]
+    piezo_retainer = geo.difference(geo.box(pzx - ph, pzy - ph, z_r0, pzx + ph, pzy + ph, z_collar),
+                                    plate_cuts, 'piezo plate')
 
     # ======================= FOURREAU DE LA PRISE USB (PETG) =======================
     petg_parts = []
@@ -840,9 +855,9 @@ def build_enclosure(geo, p):
                                [geo.box(ux - hw_, y_s0 - 0.1, uz - hh_, ux + hw_, y_s1 + 0.1, uz + hh_)], 'sleeve hole')
         sleeve = geo.union([plate,
                             geo.box(24.7, y_s0, z_low, 26.9, inner_y1 - 0.1, z_mid),     # pilier gauche bas (contre la paroi USB)
-                            geo.box(24.7, y_s0, z_mid - 0.01, 26.9, y_skirt_in - 0.1, z_high),        # pilier gauche haut
+                            geo.box(24.7, y_s0, z_mid - 0.01, 26.3, y_skirt_in - 0.1, z_high),        # pilier gauche haut (place pour la plaque du piezo)
                             geo.box(41.5, y_s0, z_low, inner_x1 - 0.15, inner_y1 - 0.15, z_mid),   # pilier droit bas (parois USB et droite)
-                            geo.box(41.5, y_s0, z_mid - 0.01, 42.9, y_skirt_in - 0.1, z_high),
+                            geo.box(41.9, y_s0, z_mid - 0.01, 42.9, y_skirt_in - 0.1, z_high),
                             # levres haute et basse, au ras du cadre de l'ouverture : tunnel ferme vu de l'exterieur
                             geo.box(26.85, y_s1 - 0.01, z_ot, 41.3, inner_y1 - 0.1, z_ot + lt),
                             geo.box(26.85, y_s1 - 0.01, z_ob - lt, 41.3, inner_y1 - 0.1, z_ob)], 'usb sleeve')
