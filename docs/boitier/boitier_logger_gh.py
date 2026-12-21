@@ -121,12 +121,12 @@ PARAMS = dict(
     # --- LED et piezo ---
     led_x=34.38, led_y=30.08,                 # LED RGB de la TinyS3[D] (reference)
     led_window_x=34.38, led_window_y=28.0,    # fenetre decalee de 2 mm vers le bouton pour laisser la place au piezo
-    led_window_diameter=10.0,
-    piezo_x=34.1, piezo_y=40.3, piezo_diameter=15.0,   # place pour la plaque carree entre fenetre LED, jupe et fourreau USB
+    led_window_diameter=7.8,          # reduite : le disque et la plaque du piezo ne la cachent pas
+    piezo_x=34.1, piezo_y=39.5, piezo_diameter=15.0,   # place pour la plaque carree entre fenetre LED, jupe et fourreau USB
     piezo_ring_width=1.2, piezo_ring_height=1.0, piezo_hole_diameter=1.8,   # siege : appui sur le bord laiton, chambre de 1 mm
     piezo_seat_outer_diameter=15.8,   # siege annulaire (le disque est centre par les 4 colonnes)
     piezo_disc_thickness=0.15,    # epaisseur du laiton au bord (a mesurer) = profondeur du logement du disque
-    piezo_retainer_thickness=0.6, # plaque carree de maintien (PETG, piece separee)
+    piezo_retainer_thickness=1.2, # plaque carree de maintien (PETG, piece separee), hors du fourreau USB
     piezo_plate_half=7.4,         # demi-cote de la plaque
     piezo_column_radius=8.6, piezo_column_diameter=2.0,   # 4 colonnes aux coins (centrent le disque a 0,1 pres)
     piezo_stake_diameter=1.0, piezo_stake_extra=0.3,      # tetons a ecraser au fer dans des trous fraises de la plaque
