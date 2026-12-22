@@ -129,8 +129,8 @@ PARAMS = dict(
     piezo_retainer_thickness=1.2, # plaque carree de maintien (PETG, piece separee), hors du fourreau USB
     piezo_plate_half=7.4,         # demi-cote de la plaque
     piezo_column_radius=8.6, piezo_column_diameter=2.0,   # 4 colonnes aux coins (centrent le disque a 0,1 pres)
-    piezo_stake_diameter=1.0, piezo_stake_extra=0.3,      # tetons a ecraser au fer dans des trous fraises de la plaque
-    piezo_stake_hole=1.2, piezo_stake_countersink=2.0,
+    piezo_stake_diameter=1.2, piezo_stake_extra=0.6,      # tetons (3 passes de buse) ; 0,6 depassent sous la plaque pour la tete ecrasee au fer
+    piezo_stake_hole=1.7, piezo_stake_countersink=0.0,    # 0,25 de jeu au rayon (trous imprimes plus petits) ; pas de fraisage (paroi trop fine)
     piezo_wire_slot=3.0, piezo_wire_angle=0.0,   # passage des fils dans la bague (0 deg = vers la paroi droite)
     # --- appuis de la carte ---
     post_diameter=2.5, post_positions=((2.2, 40.5), (22.6, 40.5)),
@@ -832,8 +832,9 @@ def build_enclosure(geo, p):
                   geo.prism(slot_pts, 'z', z_r0 - 0.1, z_collar + 0.1)]
     cs = (p['piezo_stake_countersink'] - p['piezo_stake_hole']) / 2       # fraisage a 45 deg cote dessous
     for (cx_, cy_) in piezo_corners:
-        plate_cuts += [geo.cylinder(cx_, cy_, z_r0 - 0.1, z_collar + 0.1, p['piezo_stake_hole']),
-                       geo.cone(cx_, cy_, z_r0 - 0.01, z_r0 + cs, p['piezo_stake_countersink'] + 0.02, p['piezo_stake_hole'])]
+        plate_cuts.append(geo.cylinder(cx_, cy_, z_r0 - 0.1, z_collar + 0.1, p['piezo_stake_hole']))
+        if p['piezo_stake_countersink'] > p['piezo_stake_hole']:
+            plate_cuts.append(geo.cone(cx_, cy_, z_r0 - 0.01, z_r0 + cs, p['piezo_stake_countersink'] + 0.02, p['piezo_stake_hole']))
     piezo_retainer = geo.difference(geo.box(pzx - ph, pzy - ph, z_r0, pzx + ph, pzy + ph, z_collar),
                                     plate_cuts, 'piezo plate')
 
