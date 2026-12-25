@@ -83,9 +83,9 @@ PARAMS = dict(
     # les filaments travaillent en longueur, pas les liaisons entre couches.
     skirt_thickness=1.1, skirt_gap=0.15, skirt_height=3.5,   # jupe plus epaisse et plus basse : bas a z 5,1 (TinyS3 4,2, GPS 6,0 a x>=1)
     skirt_gusset_width=3.5, skirt_gusset_height=2.4,   # pied de jupe en biseau cote interieur (hors poutres de clips) ; 2,4 : reste au-dessus du GPS
-    clip_positions=(('right', 12.5), ('right', 35.5), ('left', 36.5), ('usb', 14.0), ('far', 19.0, 1.1)),  # cote, position, [epaisseur de poutre : 1,1 au-dessus du GPS]
+    clip_positions=(('right', 12.5), ('right', 35.0), ('left', 36.5), ('usb', 14.0), ('far', 19.0, 1.3, 6.2, 0.9)),  # cote, position, [epaisseur de poutre, z bas, saillie du crochet] : 'far' passe au-dessus du GPS (z 6,0)
     clip_beam_length=20.0, clip_slot=0.3,
-    clip_beam_thickness=1.3,      # poutre epaissie vers l'interieur ; deformation ~3,3 % (PETG : limite 4-5 %)
+    clip_beam_thickness=1.3,      # poutre epaissie vers l'interieur ; deformation 3,3 % (crochet souple) a ~8 % (crochet rigide)
     clip_hook_length=7.0, clip_hook_depth=1.0,    # engagement dans la paroi = 1,0 - skirt_gap = 0,85
     clip_lead_in_angle=35.0,      # face d'entree, degres depuis l'horizontale (plus grand = fermeture plus douce, crochet plus haut)
     clip_release_angle=20.0,      # face de retenue, degres depuis l'horizontale (plus grand = s'ouvre plus facilement)
@@ -131,18 +131,22 @@ PARAMS = dict(
     piezo_column_radius=8.6, piezo_column_diameter=2.0,   # 4 colonnes aux coins (centrent le disque a 0,1 pres)
     piezo_stake_diameter=1.2, piezo_stake_extra=0.6,      # tetons (3 passes de buse) ; 0,6 depassent sous la plaque pour la tete ecrasee au fer
     piezo_stake_hole=1.7, piezo_stake_countersink=0.0,    # 0,25 de jeu au rayon (trous imprimes plus petits) ; pas de fraisage (paroi trop fine)
-    piezo_wire_slot=3.0, piezo_wire_angle=0.0,   # passage des fils dans la bague (0 deg = vers la paroi droite)
+    piezo_wire_slot=3.0, piezo_wire_angle=180.0,   # passage des fils : vers le centre du boitier (0 deg = contre le clip droit)
     # --- appuis de la carte ---
     post_diameter=2.5, post_positions=((2.2, 40.5), (22.6, 40.5)),
     ledge_width=0.9,
-    # murets d'appui : descendent du couvercle (accoles a la jupe) jusqu'a pin_gap au-dessus de la carte
-    # (x, y du centre, direction de la longueur 'x' ou 'y')
-    pin_positions=((0.35, 0.35, 'x'), (43.6, 0.4, 'x'), (43.6, 24.0, 'y'), (0.35, 25.3, 'y'),
-                   (43.6, 45.5, 'y'), (34.3, 0.4, 'x')),   # + coin TinyS3 cote USB, bord oppose (entre GPS et bouton)
+    # appuis de la carte : bouts TPU portes par des blocs pleins qui descendent du couvercle
+    pin_positions=((0.75, 0.35, 'x'), (42.85, 0.4, 'x'), (43.6, 23.75, 'y'), (0.35, 25.0, 'y'),
+                   (43.6, 46.0, 'y', 1.7), (34.3, 0.4, 'x')),   # bouts TPU : x, y, direction, [longueur]
+    # blocs pleins relies au couvercle et a la jupe : (x0, y0, x1, y1, z bas)
+    hold_blocks=((-0.14, -0.14, 5.0, 0.9, 0.6), (-0.14, -0.14, 0.9, 5.0, 0.6), (-0.14, -0.14, 5.0, 5.0, 6.2),   # angle GPS
+                 (31.0, -0.14, 44.14, 0.9, 0.6), (43.1, -0.14, 44.14, 2.3, 0.6), (40.5, -0.14, 44.14, 2.3, 4.5),   # bord et angle du bouton
+                 (43.1, 22.6, 44.14, 24.9, 0.6), (41.0, 22.6, 44.14, 24.9, 4.6),   # droite, entre les deux clips
+                 (-0.14, 23.6, 4.0, 26.4, 0.6),                                    # gauche, entre GPS et Fermion
+                 (43.1, 45.1, 44.14, 46.9, 0.6), (42.0, 45.1, 44.14, 46.9, 4.6)),  # angle USB
     pin_tip_height=0.8,           # bout TPU des murets
     pin_preload=0.2,              # ecrasement du bout TPU sur la carte (maintien vertical sans jeu)
     pin_length=2.5, pin_width=1.0,   # 1,0 : le muret a droite passe a 0,1 mm de la TinyS3
-    pin_gap=0.1,                  # (sans bout TPU)
     # --- bouchon USB (piece plate) ---
     cap_interference=-0.1,        # serrage du bouchon dans l'ouverture (par cote ; negatif = jeu)
     cap_flange_clearance=0.1,     # jeu supplementaire collerette/languette/laniere dans la poche (bouchon seul)
@@ -153,7 +157,8 @@ PARAMS = dict(
     cap_inner_length=1.4,         # depassement du bouchon au-dela de la face interieure de la paroi
     cap_bottom_barb=False,        # pas de cran dessous : place pour la levre basse du fourreau USB
     cap_barb=0.4,                 # saillie des crans
-    cap_inner_top_z=5.6,          # haut de la partie interieure (jupe du couvercle coupee au droit de l'ouverture)
+    cap_seal_height=0.2, cap_seal_width=0.4,   # bourrelet sur le tour du bouchon : 0,1 de serrage (0 = supprime)
+    cap_inner_top_z=6.1,          # haut de la partie interieure (jupe du couvercle coupee au droit de l'ouverture)
     cap_flange_margin=0.9,        # debord de la collerette autour de l'ouverture
     cap_flange_thickness=1.0,     # = profondeur de la poche : le bouchon affleure la face
     cap_pocket_gap=0.15,          # jeu autour du bouchon dans sa poche
@@ -170,6 +175,8 @@ PARAMS = dict(
     anchor_center_z=1.5,          # tete sous la jupe du couvercle (z 4,3), au-dessus du bord de carte
     # --- batterie (reference) ---
     battery_length=32.0, battery_width=20.0, battery_thickness=6.0,
+    # blocs pleins sur le fond qui calent la batterie : (x0, y0, x1, y1), hauteur depuis le fond
+    battery_blocks=((2.0, 34.0, 20.0, 36.3), (21.5, 14.0, 23.5, 30.0)), battery_block_height=4.2,
 )
 
 
@@ -505,7 +512,7 @@ def build_enclosure(geo, p):
     clip_specs = clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split)
     clip_recesses = []
     for spec in clip_specs:
-        depth = p['clip_hook_depth'] - p['skirt_gap'] + p['clip_recess_gap']
+        depth = spec['depth'] - p['skirt_gap'] + p['clip_recess_gap']
         z_r0 = spec['z0'] - p['clip_recess_gap']
         z_r1 = min(spec['z1'] + 0.05 + p['clip_seat_tolerance'], z_anchor_bottom - 0.02)
         half = p['clip_hook_length'] / 2 + 0.3
@@ -556,6 +563,8 @@ def build_enclosure(geo, p):
     ]
     for (post_x, post_y) in p['post_positions']:
         supports.append(geo.cylinder(post_x, post_y, z_floor_inner - 0.1, z_board_bottom, p['post_diameter']))
+    for (bx0, by0, bx1, by1) in p['battery_blocks']:
+        supports.append(geo.box(bx0, by0, z_floor_inner - 0.1, bx1, by1, z_floor_inner + p['battery_block_height']))
     # nervures d'ecrasement : demi-cylindres sur les parois, chanfrein d'entree en haut
     rr = p['crush_rib_radius']
     zr0, zr1 = z_board_bottom - 0.6, 0.8
@@ -610,12 +619,20 @@ def build_enclosure(geo, p):
                                            p['usb_center_z'] + p['usb_opening_height'] / 2 + 0.5)], 'skirt / usb')
     # clips : fente sous chaque poutre (la poutre ne tient plus qu'a ses deux bouts) + crochet
     clip_slots, clip_hooks, beam_stiffeners = [], [], []
-    z_beam0 = z_split - p['skirt_height']
+    z_skirt0 = z_split - p['skirt_height']
     for spec in clip_specs:
+        z_beam0 = spec['z0']
         beam_t = max(spec['beam_t'] or p['clip_beam_thickness'], p['skirt_thickness'])
         L = p['clip_beam_length']
         zs0 = z_split - p['clip_slot']
         sgn = spec['sign']
+        if z_beam0 > z_skirt0 + 0.01:       # poutre relevee : on retire la jupe dessous
+            u0, u1 = sorted((spec['beam_face'] + sgn * 0.1, spec['beam_face'] - sgn * (beam_t + 0.1)))
+            lo, hi = spec['center'] - L / 2, spec['center'] + L / 2
+            if spec['axis'] == 'y':
+                clip_slots.append(geo.box(u0, lo, z_skirt0 - 0.1, u1, hi, z_beam0))
+            else:
+                clip_slots.append(geo.box(lo, u0, z_skirt0 - 0.1, hi, u1, z_beam0))
         if spec['axis'] == 'y':
             u0, u1 = sorted((spec['beam_face'] + sgn * 0.1, spec['beam_face'] - sgn * (beam_t + 0.1)))
             clip_slots.append(geo.box(u0, spec['center'] - L / 2, zs0, u1, spec['center'] + L / 2, z_split + 0.1))
@@ -654,7 +671,7 @@ def build_enclosure(geo, p):
             else:
                 side_cuts[entry[0]].append(geo.box(c - L / 2, inner_y0 - 1, zg0 - 0.1, c + L / 2, inner_y1 + 1, zg1 + 0.1))
         common = [geo.cylinder(button_x, button_y, zg0 - 0.1, zg1 + 0.1, p['button_flex_diameter'] + 1.0),
-                  geo.box(24.4, board_l - 1.0, zg0 - 0.1, inner_x1 + 1, inner_y1 + 0.5, zg1 + 0.1),   # fourreau USB
+                  geo.box(24.4, board_l - 2.0, zg0 - 0.1, inner_x1 + 1, inner_y1 + 0.5, zg1 + 0.1),   # fourreau USB
                   geo.box(p['usb_center_x'] - usb_nw, inner_y1 - 6.0, zg0 - 0.1,
                           p['usb_center_x'] + usb_nw, inner_y1 + 0.5, zg1 + 0.1)]
         for g, side in zip(gussets, ('left', 'right', 'far', 'usb')):
@@ -734,16 +751,16 @@ def build_enclosure(geo, p):
     for pin in p['pin_positions']:
         pin_x, pin_y = pin[0], pin[1]
         along = pin[2] if len(pin) > 2 else 'x'
-        hl = p['pin_length'] / 2 if along == 'x' else p['pin_width'] / 2
-        hw = p['pin_width'] / 2 if along == 'x' else p['pin_length'] / 2
+        plen = pin[3] if len(pin) > 3 else p['pin_length']
+        hl = plen / 2 if along == 'x' else p['pin_width'] / 2
+        hw = p['pin_width'] / 2 if along == 'x' else plen / 2
         # le muret ne depasse jamais la face exterieure de la jupe (jeu skirt_gap avec la paroi)
         sg = p['skirt_gap']
         x0, x1 = max(pin_x - hl, inner_x0 + sg), min(pin_x + hl, inner_x1 - sg)
         y0, y1 = max(pin_y - hw, inner_y0 + sg), min(pin_y + hw, inner_y1 - sg)
-        z_tip = p['pin_tip_height'] - p['pin_preload'] if p['pin_tip_height'] > 0 else p['pin_gap']
-        hold_down_pins.append(geo.box(x0, y0, z_tip, x1, y1, z_split + 0.1))
-        if p['pin_tip_height'] > 0:
-            pin_tips.append(geo.box(x0, y0, -p['pin_preload'], x1, y1, z_tip))
+        pin_tips.append(geo.box(x0, y0, -p['pin_preload'], x1, y1, p['pin_tip_height'] - p['pin_preload']))
+    for (bx0, by0, bx1, by1, bz0) in p['hold_blocks']:
+        hold_down_pins.append(geo.box(bx0, by0, bz0, bx1, by1, z_split + 0.1))
 
     lid = geo.union([lid, skirt, vent_boss_top, piezo_ring] + clip_hooks + hold_down_pins, 'lid')
     if open_top:
@@ -814,7 +831,12 @@ def build_enclosure(geo, p):
     sh = p['cap_shell']
     cap_hollow = geo.box(xl + sh, y_tip - 0.1, zb + sh, xr - sh, outer_face_usb - p['cap_solid_depth'], zt_in - sh)
     anchor_bore = geo.cylinder_y(anchor_x, anchor_z, inner_y1 - 5, outer_face_usb - p['cap_solid_depth'], p['anchor_bore_diameter'])
-    usb_cap = geo.union([cap_plug, cap_inner, cap_flange, cap_tab, tether, tether_end] + barbs + anchor_pin, 'usb cap')
+    seal = []
+    if p['cap_seal_height'] > 0:
+        e = p['cap_seal_height']
+        seal = [geo.box(xl - e, inner_y1 + 0.1, zb - e, xr + e, inner_y1 + 0.1 + p['cap_seal_width'],
+                        usb_z + open_h / 2 + fit + e)]
+    usb_cap = geo.union([cap_plug, cap_inner, cap_flange, cap_tab, tether, tether_end] + seal + barbs + anchor_pin, 'usb cap')
     usb_cap = geo.difference(usb_cap, [cap_hollow, anchor_bore], 'usb cap')
     tpu_parts = vent_rings + [usb_cap]
 
@@ -887,15 +909,15 @@ def build_enclosure(geo, p):
 def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
     """Position et profil des crochets. axis = direction de la poutre ('y' : cotes gauche/droit, 'x' : bout USB)."""
     import math
-    d = p['clip_hook_depth']
-    lead_h = d * math.tan(math.radians(p['clip_lead_in_angle']))
-    release_h = d * math.tan(math.radians(p['clip_release_angle']))
     flat_h = 0.05
-    z0 = z_split - p['skirt_height']
-    z1 = z0 + lead_h + flat_h + release_h
     specs = []
     for entry in p['clip_positions']:
         side, center = entry[0], entry[1]
+        z0 = entry[3] if len(entry) > 3 else z_split - p['skirt_height']
+        d = entry[4] if len(entry) > 4 else p['clip_hook_depth']
+        lead_h = d * math.tan(math.radians(p['clip_lead_in_angle']))
+        release_h = d * math.tan(math.radians(p['clip_release_angle']))
+        z1 = z0 + lead_h + flat_h + release_h
         if side == 'left':
             axis, sign, wall_face = 'y', -1.0, inner_x0
         elif side == 'right':
@@ -909,7 +931,7 @@ def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
         profile = [(u - sign * 0.05, z0), (u, z0), (u + sign * d, z0 + lead_h), (u + sign * d, z0 + lead_h + flat_h),
                    (u, z1), (u - sign * 0.05, z1)]
         specs.append(dict(axis=axis, sign=sign, center=center, wall_face=wall_face, beam_face=beam_face,
-                          hook_profile=profile, z0=z0, z1=z1, beam_t=entry[2] if len(entry) > 2 else None))
+                          hook_profile=profile, depth=d, z0=z0, z1=z1, beam_t=entry[2] if len(entry) > 2 else None))
     return specs
 
 
