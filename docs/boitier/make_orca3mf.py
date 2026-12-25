@@ -43,4 +43,5 @@ def z0(m): m=m.copy(); m.apply_translation(-m.bounds[0]); return m
 build('orca/coque_Orca.3mf',[('coque',cq_,(128,128)),('bouchon_USB',[('bouchon_USB',z0(L('bouchon_USB.stl')),2)],(165,100)),
       ('fourreau_USB',[('fourreau_USB',z0(L('fourreau_USB.stl')),1)],(165,130)),
       ('anneau_event_1',[('anneau_event_1',z0(L('anneau_event_1.stl')),2)],(90,100)),('anneau_event_2',[('anneau_event_2',z0(L('anneau_event_2.stl')),2)],(90,115))])
+build('orca/base_Orca.3mf',[('base_fixation',[('base_fixation',z0(L('base_fixation.stl')),1)],(100,100))])
 print('ok')

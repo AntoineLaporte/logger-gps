@@ -173,6 +173,17 @@ PARAMS = dict(
     anchor_tip_length=1.0, anchor_tip_diameter=2.8,
     anchor_bore_diameter=1.6,     # goupille creuse : la tete se comprime pour passer
     anchor_center_z=1.5,          # tete sous la jupe du couvercle (z 4,3), au-dessus du bord de carte
+    # --- base de fixation (piece PETG separee) : rails en V dans les flancs de la coque + languette ---
+    # le boitier entre par le cote USB de la base, bout oppose a l'USB en premier, jusqu'a la butee
+    mount=True,                   # False = coque sans rainures, pas de base
+    mount_groove_depth=2.0, mount_groove_z=-5.0, mount_groove_end=43.0,   # rainures a 45 deg, fermees cote USB
+    mount_gap=0.25,               # jeu lateral boitier / base
+    mount_rail_clearance=0.3,     # jeu entre levre et rainure (plus grand = glisse mieux)
+    mount_floor=3.0, mount_flank_bottom=6.5, mount_flank_top=4.5, mount_top_z=-2.2, mount_corner_radius=6.0,
+    mount_latch_root=27.0, mount_latch_thickness=3.0, mount_latch_tooth=1.8, mount_latch_slit=0.6,
+    mount_notch_y0=46.2, mount_notch_y1=50.2,       # encoche de la coque
+    mount_strap_y=19.0, mount_strap_width=11.0, mount_strap_depth=1.2,   # passage dessous pour une bande de 10 mm
+    mount_cord_hole=2.6,          # dragonne
     # --- batterie (reference) ---
     battery_length=32.0, battery_width=20.0, battery_thickness=6.0,
     # blocs pleins sur le fond qui calent la batterie : (x0, y0, x1, y1), hauteur depuis le fond
@@ -563,6 +574,10 @@ def build_enclosure(geo, p):
     ]
     for (post_x, post_y) in p['post_positions']:
         supports.append(geo.cylinder(post_x, post_y, z_floor_inner - 0.1, z_board_bottom, p['post_diameter']))
+    if p['mount']:      # matiere derriere les rainures et l'encoche de la languette
+        supports += [geo.box(inner_x0 - 0.2, inner_y0 - 0.2, z_floor_inner - 0.1, inner_x0 + ledge + 0.29, inner_y0 + 1.1, z_board_bottom - 0.02),
+                     geo.box(inner_x1 - ledge - 0.29, inner_y0 - 0.2, z_floor_inner - 0.1, inner_x1 + 0.2, inner_y0 + 1.1, z_board_bottom - 0.02),
+                     geo.box(inner_x0 - 0.2, board_l - 2.1, z_floor_inner - 0.1, 2.6, inner_y1 + 0.2, z_board_bottom - 0.02)]
     for (bx0, by0, bx1, by1) in p['battery_blocks']:
         supports.append(geo.box(bx0, by0, z_floor_inner - 0.1, bx1, by1, z_floor_inner + p['battery_block_height']))
     # nervures d'ecrasement : demi-cylindres sur les parois, chanfrein d'entree en haut
@@ -593,6 +608,15 @@ def build_enclosure(geo, p):
         'bottom vent boss')
     vent_grid_bottom = vent_grid(geo, p, vent_x, vent_y, z_floor_outer, z_floor_inner)
     base = geo.union([base, vent_boss_bottom, vent_grid_bottom] + supports, 'lower shell + supports')
+    if p['mount']:
+        gd, gz, ge = p['mount_groove_depth'], p['mount_groove_z'], p['mount_groove_end']
+        h0, xl_, xr_ = gd + 0.3, inner_x0 - wall, inner_x1 + wall
+        y_open = inner_y0 - wall - 1.0
+        base = geo.difference(base, [
+            geo.prism([(xl_ - 0.5, gz - h0 - 0.5), (xl_ + gd, gz - 0.3), (xl_ + gd, gz + 0.3), (xl_ - 0.5, gz + h0 + 0.5)], 'y', y_open, ge),
+            geo.prism([(xr_ + 0.5, gz - h0 - 0.5), (xr_ + 0.5, gz + h0 + 0.5), (xr_ - gd, gz + 0.3), (xr_ - gd, gz - 0.3)], 'y', y_open, ge),
+            geo.box(xl_ - 0.5, p['mount_notch_y0'], gz - 2.6, xl_ + p['mount_latch_tooth'] + 0.3, p['mount_notch_y1'], p['mount_top_z'] + 0.3)],
+            'mount grooves')
 
     tpu_base = geo.difference(
         geo.union([groove_body, groove_anchor], 'groove'),
@@ -886,6 +910,8 @@ def build_enclosure(geo, p):
                             geo.box(26.85, y_s1 - 0.01, z_ob - lt, 41.3, inner_y1 - 0.1, z_ob)], 'usb sleeve')
         petg_parts.append(sleeve)
     petg_parts.append(piezo_retainer)
+    if p['mount']:
+        petg_parts.append(build_mount(geo, p, inner_x0 - wall, inner_y0 - wall, inner_x1 + wall, outer_face_usb, z_floor_outer))
 
     # ======================= REFERENCE : carte et modules =======================
     z_board = -p['board_thickness']
@@ -904,6 +930,50 @@ def build_enclosure(geo, p):
     outer_size = (inner_x1 - inner_x0 + 2 * wall, outer_face_usb - inner_y0 + wall, z_top - z_floor_outer, usb_recess)
     return dict(PETG_base=[base], TPU_base=[tpu_base], PETG_lid=[lid, plunger], TPU_lid=tpu_lid,
                 CLEAR=[led_window], TPU_parts=tpu_parts, PETG_parts=petg_parts, REF=reference, outer_size=outer_size)
+
+
+def build_mount(geo, p, bx0, by0, bx1, by1, bz0):
+    """Base de fixation, imprimee a plat sans support. (bx0, by0, bx1, by1, bz0) : contour et dessous du boitier."""
+    g, fl = p['mount_gap'], p['mount_floor']
+    wb, wt = p['mount_flank_bottom'], p['mount_flank_top']
+    z_seat, z1 = bz0 - 0.1, p['mount_top_z']
+    z0 = z_seat - fl
+    xi, xj, yi = bx0 - g, bx1 + g, by0 - g                        # faces interieures : gauche, droite, butee
+    y_end = by1 + 0.7
+    r = p['mount_corner_radius']
+    big = 20.0
+    body = geo.rounded_loft(xi - wb, yi - wb, xj + wb, y_end + big, r,
+                            [(z0, 0.5), (z0 + 0.5, 0.0), (z1, wb - wt)])
+    lr, lt, sl = p['mount_latch_root'], p['mount_latch_thickness'], p['mount_latch_slit']
+    pocket = geo.rounded_box(xi, yi, xj, y_end + 2 * big, 2.5, z_seat, z1 + 5)
+    sy, sw = p['mount_strap_y'], p['mount_strap_width'] / 2
+    vx, vy = p['vent_x'], p['vent_y']
+    cuts = [pocket,
+            geo.box(xi - wb - 5, y_end, z0 - 5, xj + wb + 5, y_end + 3 * big, z1 + 5),       # bout USB ouvert
+            geo.box(xi - wb - 5, lr, z0 - 5, xi + sl, y_end + 5, z1 + 5),                     # place de la languette
+            geo.box(xi - wb - 5, sy - sw, z0 - 1, xj + wb + 5, sy + sw, z0 + p['mount_strap_depth']),   # bande
+            geo.cylinder(vx, vy, z_seat - 1.2, z_seat + 1, 9.0),                              # air de l'event du fond
+            geo.box(vx - 2.2, vy, z_seat - 1.21, vx + 2.2, y_end + 1, z_seat + 1),
+            geo.cylinder(xj + 1.6, yi - 1.6, z0 - 1, z1 + 1, p['mount_cord_hole'])]           # dragonne
+    body = geo.difference(body, cuts, 'mount')
+    # levres en V (45 deg), 0,2 plus bas que la rainure : le boitier ne prend presque pas de jeu vers le haut
+    c = p['mount_rail_clearance']
+    gd, gz = p['mount_groove_depth'], p['mount_groove_z'] - 0.2
+    hb = gd + 0.3 + g - 1.4 * c                                    # demi-hauteur a la face du flanc
+    reach = g + gd - c
+    ht = max(0.2, hb - reach)
+    y0, y1 = by0 + 0.6, p['mount_groove_end'] - 0.4
+    lip_r = geo.prism([(xj + 0.3, gz - hb - 0.3), (xj + 0.3, gz + hb + 0.3), (xj - reach, gz + ht), (xj - reach, gz - ht)], 'y', y0, y1)
+    lip_l = geo.prism([(xi - 0.3, gz - hb - 0.3), (xi + reach, gz - ht), (xi + reach, gz + ht), (xi - 0.3, gz + hb + 0.3)], 'y', y0, lr - 0.5)
+    # languette : barre pleine posee sur le plateau, qui flechit vers l'exterieur ; dent a rampe
+    tip = by1 + 3.2
+    t0, t1, td = p['mount_notch_y0'] + 0.2, p['mount_notch_y1'] - 0.3, p['mount_latch_tooth']
+    arm = geo.box(xi - lt, lr - 1.0, z0, xi, tip, z1)
+    tooth = geo.prism([(xi - 0.3, t0), (xi + g + td, t0), (xi + g + td, t0 + 0.8), (xi - 0.3, t1)], 'z', p['mount_groove_z'] - 2.3, z1)
+    pad = geo.prism([(xi - lt + 0.3, by1 - 5.5), (xi - lt - 2.0, by1 - 2.5), (xi - lt - 2.0, tip - 0.8), (xi - lt - 1.2, tip), (xi - lt + 0.3, tip)], 'z', z0 + 0.01, z1 - 0.01)
+    gusset = geo.prism([(xi - lt + 0.3, lr - 0.3), (xi - lt - 2.0, lr - 0.3), (xi - lt - 2.0, lr), (xi - lt, lr + 2.0), (xi - lt + 0.3, lr + 2.0)],
+                       'z', z0 + 0.01, z1 - 0.01)
+    return geo.union([body, lip_r, lip_l, arm, tooth, pad, gusset], 'mount')
 
 
 def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
