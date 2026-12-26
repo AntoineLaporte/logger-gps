@@ -83,8 +83,10 @@ PARAMS = dict(
     # les filaments travaillent en longueur, pas les liaisons entre couches.
     skirt_thickness=1.1, skirt_gap=0.15, skirt_height=3.5,   # jupe plus epaisse et plus basse : bas a z 5,1 (TinyS3 4,2, GPS 6,0 a x>=1)
     skirt_gusset_width=3.5, skirt_gusset_height=2.4,   # pied de jupe en biseau cote interieur (hors poutres de clips) ; 2,4 : reste au-dessus du GPS
-    clip_positions=(('right', 12.5), ('right', 35.0), ('left', 36.5), ('usb', 14.0), ('far', 19.0, 1.3, 6.2, 0.9)),  # cote, position, [epaisseur de poutre, z bas, saillie du crochet] : 'far' passe au-dessus du GPS (z 6,0)
-    clip_beam_length=20.0, clip_slot=0.3,
+    gusset_min_length=3.0,
+    clip_positions=(('right', 12.5), ('right', 35.0), ('left', 36.5), ('usb', 14.0), ('far', 19.0, 1.3, 6.2, 0.9),
+                    ('left', 14.3, 1.3, 6.2, 0.9, 5.0, 18.0)),  # cote, position, [epaisseur de poutre, z bas, saillie, longueur du crochet, longueur de poutre] ; z 6,2 : au-dessus du GPS (z 6,0)
+    clip_beam_length=20.0, clip_slot=0.4,   # fente = 2 couches de 0,2 : la poutre ne se soude pas au couvercle
     clip_beam_thickness=1.3,      # poutre epaissie vers l'interieur ; deformation 3,3 % (crochet souple) a ~8 % (crochet rigide)
     clip_hook_length=7.0, clip_hook_depth=1.0,    # engagement dans la paroi = 1,0 - skirt_gap = 0,85
     clip_lead_in_angle=35.0,      # face d'entree, degres depuis l'horizontale (plus grand = fermeture plus douce, crochet plus haut)
@@ -143,7 +145,8 @@ PARAMS = dict(
                  (31.0, -0.14, 44.14, 0.9, 0.6), (43.1, -0.14, 44.14, 2.3, 0.6), (40.5, -0.14, 44.14, 2.3, 4.5),   # bord et angle du bouton
                  (43.1, 22.6, 44.14, 24.9, 0.6), (41.0, 22.6, 44.14, 24.9, 4.6),   # droite, entre les deux clips
                  (-0.14, 23.6, 4.0, 26.4, 0.6),                                    # gauche, entre GPS et Fermion
-                 (43.1, 45.1, 44.14, 46.9, 0.6), (42.0, 45.1, 44.14, 46.9, 4.6)),  # angle USB
+                 (43.1, 45.1, 44.14, 46.9, 0.6), (42.0, 45.1, 44.14, 46.9, 4.6),   # angle USB
+                 (-0.14, 46.8, 3.7, 50.34, 6.2)),                                  # angle gauche cote USB
     pin_tip_height=0.8,           # bout TPU des murets
     pin_preload=0.2,              # ecrasement du bout TPU sur la carte (maintien vertical sans jeu)
     pin_length=2.5, pin_width=1.0,   # 1,0 : le muret a droite passe a 0,1 mm de la TinyS3
@@ -534,7 +537,7 @@ def build_enclosure(geo, p):
         depth = spec['depth'] - p['skirt_gap'] + p['clip_recess_gap']
         z_r0 = spec['z0'] - p['clip_recess_gap']
         z_r1 = min(spec['z1'] + 0.05 + p['clip_seat_tolerance'], z_anchor_bottom - 0.02)
-        half = p['clip_hook_length'] / 2 + 0.3
+        half = spec['hook_len'] / 2 + 0.3
         if spec['axis'] == 'y':          # cote gauche / droit : crochet vers -x / +x
             u0, u1 = sorted((spec['wall_face'] - spec['sign'] * 0.01, spec['wall_face'] + spec['sign'] * depth))
             clip_recesses.append(geo.box(u0, spec['center'] - half, z_r0, u1, spec['center'] + half, z_r1))
@@ -671,7 +674,7 @@ def build_enclosure(geo, p):
     for spec in clip_specs:
         z_beam0 = spec['z0']
         beam_t = max(spec['beam_t'] or p['clip_beam_thickness'], p['skirt_thickness'])
-        L = p['clip_beam_length']
+        L = spec['beam_len']
         zs0 = z_split - p['clip_slot']
         sgn = spec['sign']
         if z_beam0 > z_skirt0 + 0.01:       # poutre relevee : on retire la jupe dessous
@@ -694,7 +697,7 @@ def build_enclosure(geo, p):
                 a0, a1 = sorted((spec['beam_face'] - sgn * (p['skirt_thickness'] - 0.01), spec['beam_face'] - sgn * beam_t))
                 beam_stiffeners.append(geo.box(spec['center'] - L / 2, a0, z_beam0, spec['center'] + L / 2, a1, z_split + 0.01))
         clip_hooks.append(geo.prism(spec['hook_profile'], spec['axis'],
-                                    spec['center'] - p['clip_hook_length'] / 2, spec['center'] + p['clip_hook_length'] / 2))
+                                    spec['center'] - spec['hook_len'] / 2, spec['center'] + spec['hook_len'] / 2))
     skirt = geo.difference(geo.union([skirt] + beam_stiffeners, 'clip stiffeners'), clip_slots, 'clip slots')
     # pied de jupe : biseau triangulaire contre le couvercle (surface de liaison x4), sauf sur les poutres
     gw, gh = p['skirt_gusset_width'], p['skirt_gusset_height']
@@ -704,26 +707,29 @@ def build_enclosure(geo, p):
         xl, xr = inner_x0 + f_in, inner_x1 - f_in
         yf, yu = inner_y0 + f_in, inner_y1 - f_in
         m = 1.5                                                     # hors des coins
-        gussets = [
-            geo.prism([(xl, zg0), (xl, zg1), (xl + gw, zg1)], 'y', yf + m, yu - m),
-            geo.prism([(xr, zg0), (xr, zg1), (xr - gw, zg1)], 'y', yf + m, yu - m),
-            geo.prism([(yf, zg0), (yf, zg1), (yf + gw, zg1)], 'x', xl + m, xr - m),
-            geo.prism([(yu, zg0), (yu, zg1), (yu - gw, zg1)], 'x', xl + m, xr - m),
-        ]
-        side_cuts = {'left': [], 'right': [], 'far': [], 'usb': []}
-        for entry, spec in zip(p['clip_positions'], clip_specs):
-            L = p['clip_beam_length'] + 1.0
-            c = spec['center']
-            if entry[0] in ('left', 'right'):
-                side_cuts[entry[0]].append(geo.box(inner_x0 - 1, c - L / 2, zg0 - 0.1, inner_x1 + 1, c + L / 2, zg1 + 0.1))
-            else:
-                side_cuts[entry[0]].append(geo.box(c - L / 2, inner_y0 - 1, zg0 - 0.1, c + L / 2, inner_y1 + 1, zg1 + 0.1))
+        # troncons entre les clips ; ceux de moins de gusset_min_length seraient des lamelles : supprimes
+        def segments(side, lo, hi):
+            spans = sorted((spec['center'] - spec['beam_len'] / 2 - 0.5, spec['center'] + spec['beam_len'] / 2 + 0.5)
+                           for entry, spec in zip(p['clip_positions'], clip_specs) if entry[0] == side)
+            out, start = [], lo
+            for (c0, c1) in spans + [(hi, hi)]:
+                if min(c0, hi) - start >= p['gusset_min_length']:
+                    out.append((start, min(c0, hi)))
+                start = max(start, c1)
+            return out
+        gussets = []
+        for side, profile, axis, lo, hi in (
+                ('left', [(xl, zg0), (xl, zg1), (xl + gw, zg1)], 'y', yf + m, yu - m),
+                ('right', [(xr, zg0), (xr, zg1), (xr - gw, zg1)], 'y', yf + m, yu - m),
+                ('far', [(yf, zg0), (yf, zg1), (yf + gw, zg1)], 'x', xl + m, xr - m),
+                ('usb', [(yu, zg0), (yu, zg1), (yu - gw, zg1)], 'x', xl + m, 24.4)):      # a droite : fourreau USB
+            gussets += [geo.prism(profile, axis, a, b) for (a, b) in segments(side, lo, hi)]
         common = [geo.cylinder(button_x, button_y, zg0 - 0.1, zg1 + 0.1, p['button_flex_diameter'] + 1.0),
                   geo.box(24.4, board_l - 2.0, zg0 - 0.1, inner_x1 + 1, inner_y1 + 0.5, zg1 + 0.1),   # fourreau USB
                   geo.box(p['usb_center_x'] - usb_nw, inner_y1 - 6.0, zg0 - 0.1,
                           p['usb_center_x'] + usb_nw, inner_y1 + 0.5, zg1 + 0.1)]
-        for g, side in zip(gussets, ('left', 'right', 'far', 'usb')):
-            g = geo.difference(g, side_cuts[side] + common, 'skirt gusset')
+        for g in gussets:
+            g = geo.difference(g, common, 'skirt gusset')
             if g is not None:
                 skirt = geo.union([skirt, g], 'skirt gusset')
     # encoche de levier, cote couvercle (bord inferieur exterieur)
@@ -1075,7 +1081,9 @@ def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
         profile = [(u - sign * 0.05, z0), (u, z0), (u + sign * d, z0 + lead_h), (u + sign * d, z0 + lead_h + flat_h),
                    (u, z1), (u - sign * 0.05, z1)]
         specs.append(dict(axis=axis, sign=sign, center=center, wall_face=wall_face, beam_face=beam_face,
-                          hook_profile=profile, depth=d, z0=z0, z1=z1, beam_t=entry[2] if len(entry) > 2 else None))
+                          hook_profile=profile, depth=d, z0=z0, z1=z1, beam_t=entry[2] if len(entry) > 2 else None,
+                          hook_len=entry[5] if len(entry) > 5 else p['clip_hook_length'],
+                          beam_len=entry[6] if len(entry) > 6 else p['clip_beam_length']))
     return specs
 
 
