@@ -175,7 +175,15 @@ PARAMS = dict(
     anchor_center_z=1.5,          # tete sous la jupe du couvercle (z 4,3), au-dessus du bord de carte
     # --- base de fixation (piece PETG separee) : rails en V dans les flancs de la coque + languette ---
     # le boitier entre par le cote USB de la base, bout oppose a l'USB en premier, jusqu'a la butee
-    mount=True,                   # False = coque sans rainures, pas de base
+    mount=True,                   # False = coque sans rainures ni encoches, pas de base
+    mount_style='tilt',           # 'tilt' = bascule (becs cote USB, languette en bout) ; 'slide' = rails lateraux
+    # --- base a bascule (mount_style='tilt') ---
+    tilt_hook_depth=1.6, tilt_hook_z=-5.4, tilt_hook_clearance=0.25, tilt_hooks_x=((1.5, 17.5), (27.5, 43.5)),
+    tilt_flank_top_z=-1.2, tilt_flank_draft=1.2, tilt_usb_wall_z=-2.6,      # hauteur du cadre ; cote USB plus bas pour la prise
+    tilt_latch_root=5.0, tilt_latch_end=47.4, tilt_latch_thickness=3.6, tilt_latch_top_z=3.0,
+    tilt_tooth_x=(25.0, 41.0), tilt_tooth_depth=1.6, tilt_tooth_gap=0.4,    # gap : jeu sous la dent (plus grand = clique plus facilement)
+    tilt_pad_x=34.0, tilt_scoop=4.2, # appui du doigt : talus a 45 deg entre le boitier et la languette
+    # --- commun, et base a rails (mount_style='slide') ---
     mount_groove_depth=2.0, mount_groove_z=-5.0, mount_groove_end=43.0,   # rainures a 45 deg, fermees cote USB
     mount_gap=0.25,               # jeu lateral boitier / base
     mount_rail_clearance=0.3,     # jeu entre levre et rainure (plus grand = glisse mieux)
@@ -574,7 +582,12 @@ def build_enclosure(geo, p):
     ]
     for (post_x, post_y) in p['post_positions']:
         supports.append(geo.cylinder(post_x, post_y, z_floor_inner - 0.1, z_board_bottom, p['post_diameter']))
-    if p['mount']:      # matiere derriere les rainures et l'encoche de la languette
+    if p['mount'] and p['mount_style'] == 'tilt':      # matiere derriere les encoches (rien derriere le fourreau USB)
+        tx0, tx1 = p['tilt_tooth_x']
+        hx0, hx1 = p['tilt_hooks_x'][0]
+        supports += [geo.box(tx0 - 1.0, inner_y0 - 0.2, z_floor_inner - 0.1, tx1 + 1.0, inner_y0 + 0.9, z_board_bottom - 0.8),
+                     geo.box(hx0 - 0.5, inner_y1 - 1.7, z_floor_inner - 0.1, hx1 + 0.5, inner_y1 + 0.2, p['tilt_hook_z'] + 2.8)]
+    elif p['mount']:      # matiere derriere les rainures et l'encoche de la languette
         supports += [geo.box(inner_x0 - 0.2, inner_y0 - 0.2, z_floor_inner - 0.1, inner_x0 + ledge + 0.29, inner_y0 + 1.1, z_board_bottom - 0.02),
                      geo.box(inner_x1 - ledge - 0.29, inner_y0 - 0.2, z_floor_inner - 0.1, inner_x1 + 0.2, inner_y0 + 1.1, z_board_bottom - 0.02),
                      geo.box(inner_x0 - 0.2, board_l - 2.1, z_floor_inner - 0.1, 2.6, inner_y1 + 0.2, z_board_bottom - 0.02)]
@@ -608,7 +621,18 @@ def build_enclosure(geo, p):
         'bottom vent boss')
     vent_grid_bottom = vent_grid(geo, p, vent_x, vent_y, z_floor_outer, z_floor_inner)
     base = geo.union([base, vent_boss_bottom, vent_grid_bottom] + supports, 'lower shell + supports')
-    if p['mount']:
+    if p['mount'] and p['mount_style'] == 'tilt':
+        hd, hz, yu_ = p['tilt_hook_depth'], p['tilt_hook_z'], outer_face_usb
+        hh, yf_ = hd + 0.3, inner_y0 - wall
+        tx0, tx1 = p['tilt_tooth_x']
+        td = p['tilt_tooth_depth'] + p['mount_gap']
+        z_ledge = z_floor_outer + 1.95                       # fond plat de l'encoche : c'est lui qui retient le boitier
+        notches = [geo.prism([(yu_ + 0.5, hz - hh - 0.5), (yu_ + 0.5, hz + hh + 0.5), (yu_ - hd, hz + 0.3), (yu_ - hd, hz - 0.3)],
+                             'x', a - 0.4, b + 0.4) for (a, b) in p['tilt_hooks_x']]
+        notches.append(geo.prism([(yf_ - 0.5, z_ledge), (yf_ + td, z_ledge), (yf_ + td, z_ledge + 3.2), (yf_ - 0.5, z_ledge + 3.7 + td)],
+                                 'x', tx0 - 0.4, tx1 + 0.4))
+        base = geo.difference(base, notches, 'mount notches')
+    elif p['mount']:
         gd, gz, ge = p['mount_groove_depth'], p['mount_groove_z'], p['mount_groove_end']
         h0, xl_, xr_ = gd + 0.3, inner_x0 - wall, inner_x1 + wall
         y_open = inner_y0 - wall - 1.0
@@ -911,7 +935,8 @@ def build_enclosure(geo, p):
         petg_parts.append(sleeve)
     petg_parts.append(piezo_retainer)
     if p['mount']:
-        petg_parts.append(build_mount(geo, p, inner_x0 - wall, inner_y0 - wall, inner_x1 + wall, outer_face_usb, z_floor_outer))
+        builder = build_mount_tilt if p['mount_style'] == 'tilt' else build_mount
+        petg_parts.append(builder(geo, p, inner_x0 - wall, inner_y0 - wall, inner_x1 + wall, outer_face_usb, z_floor_outer))
 
     # ======================= REFERENCE : carte et modules =======================
     z_board = -p['board_thickness']
@@ -974,6 +999,55 @@ def build_mount(geo, p, bx0, by0, bx1, by1, bz0):
     gusset = geo.prism([(xi - lt + 0.3, lr - 0.3), (xi - lt - 2.0, lr - 0.3), (xi - lt - 2.0, lr), (xi - lt, lr + 2.0), (xi - lt + 0.3, lr + 2.0)],
                        'z', z0 + 0.01, z1 - 0.01)
     return geo.union([body, lip_r, lip_l, arm, tooth, pad, gusset], 'mount')
+
+
+def build_mount_tilt(geo, p, bx0, by0, bx1, by1, bz0):
+    """Base a bascule : deux becs a 45 deg cote USB, languette en bout. Imprimee a plat sans support."""
+    g, wb = p['mount_gap'], p['mount_flank_bottom']
+    draft, z1, ztop = p['tilt_flank_draft'], p['tilt_flank_top_z'], p['tilt_latch_top_z']
+    z_seat = bz0 - 0.1
+    z0 = z_seat - p['mount_floor']
+    xi, xj, yi, yu = bx0 - g, bx1 + g, by0 - g, by1 + g             # faces interieures : gauche, droite, bout, USB
+    rx, tip, lt = p['tilt_latch_root'], p['tilt_latch_end'], p['tilt_latch_thickness']
+    guard = tip + 0.6
+    r = p['mount_corner_radius']
+    hz, hd = p['tilt_hook_z'], p['tilt_hook_depth']
+    body = geo.rounded_loft(xi - wb, yi - wb, xj + wb, yu + wb, r, [(z0, 0.5), (z0 + 0.5, 0.0), (z1, draft)])
+    sy, sw = p['mount_strap_y'], p['mount_strap_width'] / 2
+    vx, vy = p['vent_x'], p['vent_y']
+    cuts = [geo.box(xi, yi, z_seat, xj, yu, z1 + 20),
+            geo.box(xi + 4, yu - 0.5, p['tilt_usb_wall_z'], xj - 4, yu + wb + 1, z1 + 20),               # place de la prise
+            geo.prism([(yu - 0.01, hz + 1.3), (yu - 0.01, z1 + 1), (yu + 2.6, z1 + 1)], 'x', xi, xj),    # place pour basculer
+            geo.box(rx, yi - wb - 5, z0 - 1, guard, yi + 0.6, z1 + 20),                                  # place de la languette
+            geo.box(xi - wb - 5, sy - sw, z0 - 1, xj + wb + 5, sy + sw, z0 + p['mount_strap_depth']),    # bande
+            geo.cylinder(vx, vy, z_seat - 1.2, z_seat + 1, 9.0),                                         # air de l'event du fond
+            geo.box(xi - wb - 2, vy - 2.2, z_seat - 1.21, vx, vy + 2.2, z_seat + 1),
+            geo.cylinder(xj + 2.9, yu + 2.9, z0 - 1, z1 + 1, p['mount_cord_hole'])]                      # dragonne
+    body = geo.difference(body, cuts, 'mount')
+    # becs en V (45 deg)
+    c = p['tilt_hook_clearance']
+    reach, hh, zc = g + hd - c, hd + 0.3 + g - 1.4 * c, hz - 0.15
+    hooks = [geo.prism([(yu + 0.3, zc - hh - 0.3), (yu + 0.3, zc + hh), (yu, zc + hh), (yu - reach, zc + 0.25), (yu - reach, zc - 0.25)],
+                       'x', a, b) for (a, b) in p['tilt_hooks_x']]
+    # angles pleins de part et d'autre de la languette : rien ne peut passer sous son bout
+    outline = geo.rounded_box(xi - wb + draft, yi - wb + draft, xj + wb - draft, yu + wb, r - draft, z0 + 1, ztop + 5)
+    zc0 = z1 - 0.4
+    corner_l = geo.prism([(xi - wb + 0.5, zc0), (rx - 0.3, zc0), (rx - 0.3, ztop), (rx - 1.5, ztop)], 'y', yi - wb - 1, yi)
+    corner_r = geo.prism([(xj + wb - 0.5, zc0), (guard, zc0), (guard, ztop), (guard + 1.2, ztop)], 'y', yi - wb - 1, yi)
+    corners = [geo.intersection(corner_l, outline, 'mount'), geo.intersection(corner_r, outline, 'mount')]
+    # languette : barre pleine posee sur le plateau, flechit vers l'exterieur
+    tx0, tx1 = p['tilt_tooth_x']
+    td = g + p['tilt_tooth_depth']
+    zt = bz0 + 1.95 + p['tilt_tooth_gap']
+    px = p['tilt_pad_x']
+    yo = yi - wb + 0.5
+    arm = geo.union([geo.box(rx - 1.0, yi - lt, z0, tip, yi, ztop),
+                     geo.prism([(px - 2.5, yi - lt + 0.3), (px, yo), (tip, yo), (tip, yi - lt + 0.3)], 'z', z0, ztop),
+                     geo.prism([(rx - 0.3, yi - lt + 0.3), (rx - 0.3, yo), (rx, yo), (rx + 2.4, yi - lt), (rx + 2.4, yi - lt + 0.3)], 'z', z0, ztop),
+                     geo.prism([(yi - 0.3, zt), (yi + td, zt), (yi + td, zt + 0.8), (yi - 0.1, zt + 4.0), (yi - 0.3, zt + 4.0)], 'x', tx0, tx1)], 'mount latch')
+    k = p['tilt_scoop']
+    arm = geo.difference(arm, [geo.prism([(yi + 0.2, ztop - k - 0.2), (yi + 0.2, ztop + 0.5), (yi - k - 0.5, ztop + 0.5)], 'x', px + 1.0, tip + 1)], 'mount latch')
+    return geo.union([body, arm] + hooks + corners, 'mount')
 
 
 def clip_geometry(p, inner_x0, inner_x1, inner_y0, inner_y1, z_split):
