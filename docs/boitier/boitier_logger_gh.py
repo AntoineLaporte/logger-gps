@@ -51,6 +51,7 @@ PARAMS = dict(
     usb_sleeve=True,
     usb_shell_width=9.0, usb_shell_height=3.3, usb_sleeve_fit=0.1,   # boitier metal de la prise (a mesurer)
     usb_sleeve_lip=0.4,           # levres haute/basse du fourreau, au ras du cadre de l'ouverture
+    usb_sleeve_block=2.4,         # bloc plein sous l'ouverture : ferme l'espace au-dessus de la carte microSD (dessus a z -5,6)
     usb_sleeve_plate=0.9,         # epaisseur devant le bord de carte (le surmoulage du cable s'arrete a 0,3 de la prise)
     # --- parois ---
     wall_thickness=2.8,           # 2,8 : joint TPU + encoche de levier sans entamer le joint
@@ -928,7 +929,8 @@ def build_enclosure(geo, p):
         z_ob = uz - p['usb_opening_height'] / 2                  # bas de l'ouverture
         z_ot = uz + p['usb_opening_height'] / 2                  # haut de l'ouverture
         lt = p['usb_sleeve_lip']
-        plate = geo.difference(geo.box(24.7, y_s0, z_ob - lt, 42.9, y_s1, z_ot + lt),
+        lb = max(lt, p['usb_sleeve_block'])
+        plate = geo.difference(geo.box(24.7, y_s0, z_ob - lb, 42.9, y_s1, z_ot + lt),
                                [geo.box(ux - hw_, y_s0 - 0.1, uz - hh_, ux + hw_, y_s1 + 0.1, uz + hh_)], 'sleeve hole')
         sleeve = geo.union([plate,
                             geo.box(24.7, y_s0, z_low, 26.9, inner_y1 - 0.1, z_mid),     # pilier gauche bas (contre la paroi USB)
@@ -937,7 +939,7 @@ def build_enclosure(geo, p):
                             geo.box(41.9, y_s0, z_mid - 0.01, 42.9, y_skirt_in - 0.1, z_high),
                             # levres haute et basse, au ras du cadre de l'ouverture : tunnel ferme vu de l'exterieur
                             geo.box(26.85, y_s1 - 0.01, z_ot, 41.3, inner_y1 - 0.1, z_ot + lt),
-                            geo.box(26.85, y_s1 - 0.01, z_ob - lt, 41.3, inner_y1 - 0.1, z_ob)], 'usb sleeve')
+                            geo.box(26.85, y_s1 - 0.01, z_ob - lb, 41.55, inner_y1 - 0.1, z_ob)], 'usb sleeve')
         petg_parts.append(sleeve)
     petg_parts.append(piezo_retainer)
     if p['mount']:
